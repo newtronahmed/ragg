@@ -22,6 +22,7 @@
 ## Verification evidence
 
 - `./scripts/check.sh`: ruff format/check OK; mypy `app` 7 source files OK; pytest tests/unit 25 passed in 0.27s
+- Post-review polish: non-sensitive string extra values now pass through `redact_text`; `./scripts/check.sh` rerun green (25 passed)
 - Evidence summary: `evidence/foundation-tasks-06-08.md`
 
 ## Follow-ups
