@@ -1,0 +1,294 @@
+[
+  {
+    "table": "chunks_random",
+    "tenant": "t_big",
+    "form": "spec_verbatim",
+    "index_used": [
+      "idx_chunks_random_hnsw"
+    ],
+    "uses_hnsw": true,
+    "exec_ms": 4.155,
+    "shared_hit": 520,
+    "node_types": [
+      "Subquery Scan",
+      "Limit",
+      "WindowAgg",
+      "Index Scan"
+    ]
+  },
+  {
+    "table": "chunks_random",
+    "tenant": "t_big",
+    "form": "inner_limit_then_rank",
+    "index_used": [
+      "idx_chunks_random_hnsw"
+    ],
+    "uses_hnsw": true,
+    "exec_ms": 0.638,
+    "shared_hit": 514,
+    "node_types": [
+      "Subquery Scan",
+      "WindowAgg",
+      "Subquery Scan",
+      "Limit",
+      "Index Scan"
+    ]
+  },
+  {
+    "table": "chunks_random",
+    "tenant": "t_mid",
+    "form": "spec_verbatim",
+    "index_used": [
+      "idx_chunks_random_hnsw"
+    ],
+    "uses_hnsw": true,
+    "exec_ms": 2.115,
+    "shared_hit": 444,
+    "node_types": [
+      "Subquery Scan",
+      "Limit",
+      "WindowAgg",
+      "Index Scan"
+    ]
+  },
+  {
+    "table": "chunks_random",
+    "tenant": "t_mid",
+    "form": "inner_limit_then_rank",
+    "index_used": [
+      "idx_chunks_random_hnsw"
+    ],
+    "uses_hnsw": true,
+    "exec_ms": 0.496,
+    "shared_hit": 444,
+    "node_types": [
+      "Subquery Scan",
+      "WindowAgg",
+      "Subquery Scan",
+      "Limit",
+      "Index Scan"
+    ]
+  },
+  {
+    "table": "chunks_random",
+    "tenant": "t_small",
+    "form": "spec_verbatim",
+    "index_used": [
+      "idx_chunks_random_tenant"
+    ],
+    "uses_hnsw": false,
+    "exec_ms": 2.223,
+    "shared_hit": 300,
+    "node_types": [
+      "Subquery Scan",
+      "Limit",
+      "WindowAgg",
+      "Sort",
+      "Bitmap Heap Scan",
+      "Bitmap Index Scan"
+    ]
+  },
+  {
+    "table": "chunks_random",
+    "tenant": "t_small",
+    "form": "inner_limit_then_rank",
+    "index_used": [
+      "idx_chunks_random_tenant"
+    ],
+    "uses_hnsw": false,
+    "exec_ms": 0.579,
+    "shared_hit": 301,
+    "node_types": [
+      "Subquery Scan",
+      "WindowAgg",
+      "Subquery Scan",
+      "Limit",
+      "Sort",
+      "Bitmap Heap Scan",
+      "Bitmap Index Scan"
+    ]
+  },
+  {
+    "table": "chunks_random",
+    "tenant": "t_tiny",
+    "form": "spec_verbatim",
+    "index_used": [
+      "idx_chunks_random_tenant"
+    ],
+    "uses_hnsw": false,
+    "exec_ms": 0.206,
+    "shared_hit": 32,
+    "node_types": [
+      "Subquery Scan",
+      "Limit",
+      "WindowAgg",
+      "Sort",
+      "Index Scan"
+    ]
+  },
+  {
+    "table": "chunks_random",
+    "tenant": "t_tiny",
+    "form": "inner_limit_then_rank",
+    "index_used": [
+      "idx_chunks_random_tenant"
+    ],
+    "uses_hnsw": false,
+    "exec_ms": 0.075,
+    "shared_hit": 32,
+    "node_types": [
+      "Subquery Scan",
+      "WindowAgg",
+      "Subquery Scan",
+      "Limit",
+      "Sort",
+      "Index Scan"
+    ]
+  },
+  {
+    "table": "chunks_clustered",
+    "tenant": "t_big",
+    "form": "spec_verbatim",
+    "index_used": [
+      "idx_chunks_clustered_hnsw"
+    ],
+    "uses_hnsw": true,
+    "exec_ms": 4.123,
+    "shared_hit": 472,
+    "node_types": [
+      "Subquery Scan",
+      "Limit",
+      "WindowAgg",
+      "Index Scan"
+    ]
+  },
+  {
+    "table": "chunks_clustered",
+    "tenant": "t_big",
+    "form": "inner_limit_then_rank",
+    "index_used": [
+      "idx_chunks_clustered_hnsw"
+    ],
+    "uses_hnsw": true,
+    "exec_ms": 0.6,
+    "shared_hit": 472,
+    "node_types": [
+      "Subquery Scan",
+      "WindowAgg",
+      "Subquery Scan",
+      "Limit",
+      "Index Scan"
+    ]
+  },
+  {
+    "table": "chunks_clustered",
+    "tenant": "t_mid",
+    "form": "spec_verbatim",
+    "index_used": [
+      "idx_chunks_clustered_hnsw"
+    ],
+    "uses_hnsw": true,
+    "exec_ms": 2.85,
+    "shared_hit": 425,
+    "node_types": [
+      "Subquery Scan",
+      "Limit",
+      "WindowAgg",
+      "Index Scan"
+    ]
+  },
+  {
+    "table": "chunks_clustered",
+    "tenant": "t_mid",
+    "form": "inner_limit_then_rank",
+    "index_used": [
+      "idx_chunks_clustered_hnsw"
+    ],
+    "uses_hnsw": true,
+    "exec_ms": 0.524,
+    "shared_hit": 425,
+    "node_types": [
+      "Subquery Scan",
+      "WindowAgg",
+      "Subquery Scan",
+      "Limit",
+      "Index Scan"
+    ]
+  },
+  {
+    "table": "chunks_clustered",
+    "tenant": "t_small",
+    "form": "spec_verbatim",
+    "index_used": [
+      "idx_chunks_clustered_tenant"
+    ],
+    "uses_hnsw": false,
+    "exec_ms": 2.105,
+    "shared_hit": 301,
+    "node_types": [
+      "Subquery Scan",
+      "Limit",
+      "WindowAgg",
+      "Sort",
+      "Bitmap Heap Scan",
+      "Bitmap Index Scan"
+    ]
+  },
+  {
+    "table": "chunks_clustered",
+    "tenant": "t_small",
+    "form": "inner_limit_then_rank",
+    "index_used": [
+      "idx_chunks_clustered_tenant"
+    ],
+    "uses_hnsw": false,
+    "exec_ms": 0.672,
+    "shared_hit": 302,
+    "node_types": [
+      "Subquery Scan",
+      "WindowAgg",
+      "Subquery Scan",
+      "Limit",
+      "Sort",
+      "Bitmap Heap Scan",
+      "Bitmap Index Scan"
+    ]
+  },
+  {
+    "table": "chunks_clustered",
+    "tenant": "t_tiny",
+    "form": "spec_verbatim",
+    "index_used": [
+      "idx_chunks_clustered_tenant"
+    ],
+    "uses_hnsw": false,
+    "exec_ms": 0.165,
+    "shared_hit": 32,
+    "node_types": [
+      "Subquery Scan",
+      "Limit",
+      "WindowAgg",
+      "Sort",
+      "Index Scan"
+    ]
+  },
+  {
+    "table": "chunks_clustered",
+    "tenant": "t_tiny",
+    "form": "inner_limit_then_rank",
+    "index_used": [
+      "idx_chunks_clustered_tenant"
+    ],
+    "uses_hnsw": false,
+    "exec_ms": 0.098,
+    "shared_hit": 32,
+    "node_types": [
+      "Subquery Scan",
+      "WindowAgg",
+      "Subquery Scan",
+      "Limit",
+      "Sort",
+      "Index Scan"
+    ]
+  }
+]

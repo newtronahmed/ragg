@@ -1,0 +1,30 @@
+# Pinned-image harness. NOT RUN in the authoring sandbox (no Docker registry access). You supply the pins:
+#   PARADEDB_TAG  e.g. 0.24.1  (the ParadeDB upgrade docs call 0.24.1 "latest"; Docker Hub also shows a 0.25.x extension image -> pick one deliberately)
+#   PG_PASSWORD   any value
+# The pgvector version inside the image is whatever the tag ships: the harness records it (b_hnsw_recall.json "pgvector").
+# Iterative scan needs pgvector >= 0.8.0.
+name: rag-verification
+services:
+  paradedb:
+    image: paradedb/paradedb:${PARADEDB_TAG:?set PARADEDB_TAG}
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${PG_PASSWORD:?set PG_PASSWORD}
+      POSTGRES_DB: postgres
+    ports: ["127.0.0.1:5433:5432"]
+    shm_size: 1g
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+  harness:
+    image: python:3.12.7-slim
+    depends_on:
+      paradedb: { condition: service_healthy }
+    working_dir: /work
+    volumes: ["./:/work"]
+    environment:
+      PGDSN: host=paradedb port=5432 user=postgres password=${PG_PASSWORD}
+      PARADEDB_SRC: /work/paradedb-src   # optional: git clone --branch <tag> https://github.com/paradedb/paradedb paradedb-src
+    command: ["bash", "-lc", "pip install -q -r requirements.txt pytest && bash run_all.sh"]

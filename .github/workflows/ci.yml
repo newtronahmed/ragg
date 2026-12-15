@@ -1,0 +1,29 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  backend:
+    name: Backend checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.4.2
+      - name: Sync dependencies
+        run: uv --directory backend sync --frozen
+      - name: Run backend checks
+        run: ./scripts/check.sh
+
+  compose:
+    name: Compose config check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Validate compose configuration from env template
+        run: |
+          cp .env.example .env
+          docker compose config --quiet

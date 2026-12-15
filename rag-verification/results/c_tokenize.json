@@ -1,0 +1,33 @@
+{
+  "corpus": "/usr/share/common-licenses",
+  "files": 14,
+  "total_words": 37381,
+  "corpus_is_standin": true,
+  "exact_mode": "403 Forbidden (agent proxy: no rule or network setting allows this host)",
+  "by_chunk_words": {
+    "250": {
+      "chunks": 298,
+      "lower_bound_tokens_p50": 291.0,
+      "lower_bound_tokens_p95": 353.15,
+      "lower_bound_tokens_per_word_mean": 1.203718120805369,
+      "certainly_truncated_by_embedder(LB>256)": 1.0,
+      "certainly_truncated_by_reranker_pair(LB+query>512)": 0.003355704697986577
+    },
+    "300": {
+      "chunks": 248,
+      "lower_bound_tokens_p50": 348.0,
+      "lower_bound_tokens_p95": 425.29999999999995,
+      "lower_bound_tokens_per_word_mean": 1.2024059139784946,
+      "certainly_truncated_by_embedder(LB>256)": 1.0,
+      "certainly_truncated_by_reranker_pair(LB+query>512)": 0.016129032258064516
+    },
+    "350": {
+      "chunks": 212,
+      "lower_bound_tokens_p50": 406.0,
+      "lower_bound_tokens_p95": 489.0,
+      "lower_bound_tokens_per_word_mean": 1.2016037735849057,
+      "certainly_truncated_by_embedder(LB>256)": 1.0,
+      "certainly_truncated_by_reranker_pair(LB+query>512)": 0.04716981132075472
+    }
+  }
+}

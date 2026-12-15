@@ -1,0 +1,75 @@
+{
+  "ddl_verbatim": [
+    {
+      "stmt": "CREATE EXTENSION IF NOT EXISTS vector",
+      "ok": true
+    },
+    {
+      "stmt": "CREATE EXTENSION IF NOT EXISTS pg_search CASCADE",
+      "ok": false,
+      "sqlstate": "0A000",
+      "error": "extension \"pg_search\" is not available"
+    },
+    {
+      "stmt": "CREATE TABLE IF NOT EXISTS public.document_chunks ( id UUID PRIMARY KEY DEFAULT gen_random",
+      "ok": true
+    },
+    {
+      "stmt": "CREATE INDEX idx_document_chunks_tenant ON public.document_chunks (tenant_id)",
+      "ok": true
+    },
+    {
+      "stmt": "CREATE INDEX idx_chunks_vector_hnsw ON public.document_chunks USING hnsw (embedding vector",
+      "ok": true
+    },
+    {
+      "stmt": "CALL pg_search.create_bm25( index_name => 'idx_chunks_bm25', table_name => 'public.documen",
+      "ok": false,
+      "sqlstate": "3F000",
+      "error": "schema \"pg_search\" does not exist"
+    }
+  ],
+  "rrf_verbatim": [
+    {
+      "stmt": "RRF verbatim",
+      "ok": false,
+      "sqlstate": "42883",
+      "error": "function idx_chunks_bm25(content => unknown) does not exist"
+    }
+  ],
+  "static": {
+    "text_fields_literal_is_valid_json": "NO: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)",
+    "extension_schema_in_control_file": "paradedb",
+    "pg_extern_create_bm25_defined": false,
+    "tokenizer_en_stem_registered": false,
+    "tokenizer_names_registered": [
+      "chinese_compatible",
+      "chinese_lindera",
+      "default",
+      "edge_ngram",
+      "icu",
+      "japanese_lindera",
+      "jieba",
+      "keyword",
+      "korean_lindera",
+      "literal_normalized",
+      "ngram",
+      "raw",
+      "regex",
+      "source_code",
+      "unicode_words",
+      "whitespace"
+    ],
+    "operator_@@_defined": false,
+    "operators_defined": [
+      "###",
+      "&&&",
+      "===",
+      "@@@",
+      "|||"
+    ],
+    "pdb_score_defined": true,
+    "source_describe": "v0.24.1"
+  },
+  "env_note": "If pg_search is not installed, DDL step 2 fails for ENVIRONMENT reasons; later BM25 failures are then inconclusive at runtime. Static checks against the pinned source are the evidence."
+}

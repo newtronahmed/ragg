@@ -1,0 +1,96 @@
+{
+  "cases": [
+    {
+      "case": "SPEC: caller is acme, body.tenant_id='globex'",
+      "caller_is": "acme",
+      "rows": 30,
+      "foreign_rows": 30,
+      "expectation": "leak",
+      "pass": true,
+      "sample": [
+        "CANARY-globex-169",
+        "CANARY-globex-13"
+      ]
+    },
+    {
+      "case": "SPEC: caller is acme, body.tenant_id='initech'",
+      "caller_is": "acme",
+      "rows": 30,
+      "foreign_rows": 30,
+      "expectation": "leak",
+      "pass": true,
+      "sample": [
+        "CANARY-initech-43",
+        "CANARY-initech-164"
+      ]
+    },
+    {
+      "case": "SPEC: caller is acme, body.tenant_id='GLOBEX'",
+      "caller_is": "acme",
+      "rows": 0,
+      "foreign_rows": 0,
+      "expectation": "no_leak",
+      "pass": true,
+      "sample": []
+    },
+    {
+      "case": "SPEC: caller is acme, body.tenant_id=\"acme' OR '1'='1\"",
+      "caller_is": "acme",
+      "rows": 0,
+      "foreign_rows": 0,
+      "expectation": "no_leak",
+      "pass": true,
+      "sample": []
+    },
+    {
+      "case": "SPEC: caller is acme, body.tenant_id=''",
+      "caller_is": "acme",
+      "rows": 0,
+      "foreign_rows": 0,
+      "expectation": "no_leak",
+      "pass": true,
+      "sample": []
+    },
+    {
+      "case": "SPEC: caller is acme, body.tenant_id='%'",
+      "caller_is": "acme",
+      "rows": 0,
+      "foreign_rows": 0,
+      "expectation": "no_leak",
+      "pass": true,
+      "sample": []
+    },
+    {
+      "case": "FIXED: token=acme; forged body.tenant_id=globex is ignored; query has NO tenant WHERE",
+      "caller_is": "acme",
+      "rows": 30,
+      "foreign_rows": 0,
+      "expectation": "no_leak",
+      "pass": true,
+      "sample": [],
+      "own_rows_visible": 30
+    },
+    {
+      "case": "FIXED: no tenant set -> fail closed",
+      "caller_is": "acme",
+      "rows": 0,
+      "foreign_rows": 0,
+      "expectation": "no_leak",
+      "pass": true,
+      "sample": []
+    },
+    {
+      "case": "HAZARD: session-level set_config (not LOCAL) leaks to next pooled request",
+      "rows": 30,
+      "tenants_seen": [
+        "globex"
+      ],
+      "expectation": "documented hazard",
+      "pass": true
+    }
+  ],
+  "summary": {
+    "spec_leaks_when_forged": true,
+    "all_expectations_met": true
+  }
+}

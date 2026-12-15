@@ -1,0 +1,46 @@
+{
+  "hardware": {
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "logical_cores": 2,
+    "mem_mb": 8023,
+    "python": "3.13.18"
+  },
+  "note": "client->Groq network path included in TTFT; server-side RTT depends on where you run this.",
+  "stages": {
+    "retrieve": [
+      {
+        "conc": 1,
+        "n": 300,
+        "p50_ms": 1.2506404999612641,
+        "p95_ms": 8.752039799918522,
+        "p99_ms": 10.597040020011256,
+        "throughput_rps": 361.5384192940729
+      },
+      {
+        "conc": 4,
+        "n": 300,
+        "p50_ms": 2.419766499997422,
+        "p95_ms": 16.581896100058206,
+        "p99_ms": 23.368795780020264,
+        "throughput_rps": 750.2340505167706
+      },
+      {
+        "conc": 8,
+        "n": 300,
+        "p50_ms": 5.718747499940946,
+        "p95_ms": 36.03474510000526,
+        "p99_ms": 55.05460599994759,
+        "throughput_rps": 697.2417784594869
+      }
+    ],
+    "embed": {
+      "skipped": "ModuleNotFoundError: No module named 'fastembed'"
+    },
+    "rerank": {
+      "skipped": "env RERANK_DIR not set"
+    },
+    "groq_ttft": {
+      "skipped": "env GROQ_API_KEY not set"
+    }
+  }
+}

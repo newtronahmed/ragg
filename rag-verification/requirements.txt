@@ -1,0 +1,16 @@
+# Pin these to YOUR versions before a real run (you said you would supply pins).
+# Versions below are what this sandbox actually used.
+asyncpg==0.32.0
+numpy==2.5.5
+pglast==8.9
+psycopg==3.3.9
+psycopg-binary==3.3.9
+SQLAlchemy==2.1.9
+tokenizers==0.23.3
+transformers==5.24.1
+# Not installed here (models are unreachable from the sandbox). PIN ME:
+# fastembed==<pin>
+# onnxruntime==<pin>
+# httpx==<pin>
+# groq==<pin>
+greenlet==3.5.6

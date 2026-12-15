@@ -1,0 +1,7 @@
+# Code owners require human review by the repo owner.
+# GitHub usernames: owner of the ragg repository.
+/.github/ @newtronahmed
+/specs/ @newtronahmed
+/rag-verification/DECISIONS.md @newtronahmed
+/scripts/bootstrap-db.sh @newtronahmed
+/backend/migrations/ @newtronahmed

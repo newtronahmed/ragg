@@ -1,0 +1,30 @@
+# Local environment (never commit)
+.env
+.env.*
+!.env.example
+
+# OS
+.DS_Store
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+backend/.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+dist/
+build/
+*.egg-info/
+
+# Frontend
+node_modules/
+web/.next/
+web/out/
+web/.turbo/
+
+# Evidence raw artifacts
+evidence/raw/

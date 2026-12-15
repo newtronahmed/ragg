@@ -1,0 +1,10 @@
+{
+  "spec: str(list)": {
+    "ok": true,
+    "rows": 20
+  },
+  "python list": {
+    "ok": false,
+    "error": "DBAPIError: (sqlalchemy.dialects.postgresql.asyncpg.Error) invalid input for query argument $1: [0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 0.0... (expected str, got list)"
+  }
+}
