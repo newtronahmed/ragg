@@ -25,6 +25,17 @@
 - Post-review polish: non-sensitive string extra values now pass through `redact_text`; `./scripts/check.sh` rerun green (25 passed)
 - Evidence summary: `evidence/foundation-tasks-06-08.md`
 
+## PR #1 review follow-up (2026-12-15)
+
+| Severity | Location | Finding | Action |
+| --- | --- | --- | --- |
+| Bug (should fix) | `backend/app/core/config.py` | `quote_plus` encoded spaces as `+`; asyncpg treats `+` literally, corrupting DB passwords with spaces | Switched to `urllib.parse.quote(..., safe="")`; updated URL test expects `%20`; added case-insensitive ENV normalization test |
+| Minor | `backend/app/observability/metrics.py` | Registry not thread-safe; accepted NaN/Inf; same name could mix counter/histogram | Added `RLock`, finite/non-negative validation, and collision rejection; tests added |
+| Minor | `backend/app/observability/logging.py` | `set`/`frozenset` extras bypassed redaction recursion | Sets converted to recursively redacted lists; test added |
+| Minor | `backend/app/core/config.py` | `ENV=PRODUCTION` failed literal validation | `env` validator lowercases/strips value; test added |
+
+Re-verification: `./scripts/check.sh` -> ruff OK, mypy OK (7 files), pytest tests/unit 31 passed in 0.32s.
+
 ## Follow-ups
 
 - FastAPI dependency wrapper for tenant context arrives in Task 16.

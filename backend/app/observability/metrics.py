@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+import threading
 from dataclasses import dataclass, field
 
 ALLOWED_LABELS = frozenset({"endpoint", "method", "status_class", "outcome", "model"})
@@ -65,6 +67,7 @@ class MetricsRegistry:
     """In-memory counters and histograms with strict bounded-label validation."""
 
     def __init__(self) -> None:
+        self._lock = threading.RLock()
         self._counters: dict[tuple[str, tuple[tuple[str, str], ...]], float] = {}
         self._histograms: dict[tuple[str, tuple[tuple[str, str], ...]], _Histogram] = {}
         self._counter_help: dict[str, str] = {}
@@ -73,51 +76,64 @@ class MetricsRegistry:
     def increment(
         self, name: str, labels: dict[str, str] | None = None, amount: float = 1.0
     ) -> None:
-        if amount < 0:
-            raise ValueError("counter increment cannot be negative")
-        key = (name, _validate_labels(labels or {}))
-        self._counters[key] = self._counters.get(key, 0.0) + amount
-        self._counter_help.setdefault(name, f"Counter {name}")
+        if not math.isfinite(amount) or amount < 0:
+            raise ValueError("counter increment must be finite and non-negative")
+        normalized_labels = _validate_labels(labels or {})
+        with self._lock:
+            if name in self._histogram_help:
+                raise ValueError(f"metric {name!r} is already registered as a histogram")
+            key = (name, normalized_labels)
+            self._counters[key] = self._counters.get(key, 0.0) + amount
+            self._counter_help.setdefault(name, f"Counter {name}")
 
     def observe(self, name: str, value: float, labels: dict[str, str] | None = None) -> None:
-        if value < 0:
-            raise ValueError("histogram observation cannot be negative")
-        key = (name, _validate_labels(labels or {}))
-        histogram = self._histograms.setdefault(key, _Histogram())
-        histogram.count += 1
-        histogram.total += value
-        for upper_bound in HISTOGRAM_BUCKETS:
-            if value <= upper_bound:
-                histogram.buckets[upper_bound] += 1
-        self._histogram_help.setdefault(name, f"Histogram {name}")
+        if not math.isfinite(value) or value < 0:
+            raise ValueError("histogram observation must be finite and non-negative")
+        normalized_labels = _validate_labels(labels or {})
+        with self._lock:
+            if name in self._counter_help:
+                raise ValueError(f"metric {name!r} is already registered as a counter")
+            key = (name, normalized_labels)
+            histogram = self._histograms.setdefault(key, _Histogram())
+            histogram.count += 1
+            histogram.total += value
+            for upper_bound in HISTOGRAM_BUCKETS:
+                if value <= upper_bound:
+                    histogram.buckets[upper_bound] += 1
+            self._histogram_help.setdefault(name, f"Histogram {name}")
 
     def render_prometheus(self) -> str:
         lines: list[str] = []
-        for name in sorted(self._counter_help):
-            lines.append(f"# HELP {name} {self._counter_help[name]}")
-            lines.append(f"# TYPE {name} counter")
-            for (metric_name, labels), value in sorted(self._counters.items()):
-                if metric_name != name:
-                    continue
-                lines.append(f"{metric_name}{self._format_labels(labels)} {value:g}")
-        for name in sorted(self._histogram_help):
-            lines.append(f"# HELP {name} {self._histogram_help[name]}")
-            lines.append(f"# TYPE {name} histogram")
-            for (metric_name, labels), histogram in sorted(self._histograms.items()):
-                if metric_name != name:
-                    continue
-                for upper_bound in HISTOGRAM_BUCKETS:
-                    labels_with_le = (*labels, ("le", f"{upper_bound:g}"))
+        with self._lock:
+            for name in sorted(self._counter_help):
+                lines.append(f"# HELP {name} {self._counter_help[name]}")
+                lines.append(f"# TYPE {name} counter")
+                for (metric_name, labels), value in sorted(self._counters.items()):
+                    if metric_name != name:
+                        continue
+                    lines.append(f"{metric_name}{self._format_labels(labels)} {value:g}")
+            for name in sorted(self._histogram_help):
+                lines.append(f"# HELP {name} {self._histogram_help[name]}")
+                lines.append(f"# TYPE {name} histogram")
+                for (metric_name, labels), histogram in sorted(self._histograms.items()):
+                    if metric_name != name:
+                        continue
+                    for upper_bound in HISTOGRAM_BUCKETS:
+                        labels_with_le = (*labels, ("le", f"{upper_bound:g}"))
+                        lines.append(
+                            f"{metric_name}_bucket{self._format_labels(labels_with_le)} "
+                            f"{histogram.buckets[upper_bound]}"
+                        )
                     lines.append(
-                        f"{metric_name}_bucket{self._format_labels(labels_with_le)} "
-                        f"{histogram.buckets[upper_bound]}"
+                        f"{metric_name}_bucket{self._format_labels((*labels, ('le', '+Inf')))} "
+                        f"{histogram.count}"
                     )
-                lines.append(
-                    f"{metric_name}_bucket{self._format_labels((*labels, ('le', '+Inf')))} "
-                    f"{histogram.count}"
-                )
-                lines.append(f"{metric_name}_sum{self._format_labels(labels)} {histogram.total:g}")
-                lines.append(f"{metric_name}_count{self._format_labels(labels)} {histogram.count}")
+                    lines.append(
+                        f"{metric_name}_sum{self._format_labels(labels)} {histogram.total:g}"
+                    )
+                    lines.append(
+                        f"{metric_name}_count{self._format_labels(labels)} {histogram.count}"
+                    )
         return "\n".join(lines) + ("\n" if lines else "")
 
     @staticmethod

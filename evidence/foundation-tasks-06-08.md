@@ -44,5 +44,14 @@ $ ./scripts/check.sh
 12 files already formatted
 All checks passed!
 Success: no issues found in 7 source files
-25 passed in 0.27s
+31 passed in 0.32s
 ```
+
+## PR #1 review follow-up
+
+Fixed reviewer findings on the same branch:
+- `database_url` uses RFC 3986 percent-encoding (`quote(..., safe="")`), spaces -> `%20`.
+- Metrics registry has RLock, finite/non-negative validation, counter/histogram name collision rejection.
+- Log redaction handles `set`/`frozenset` values recursively.
+- `ENV` value is normalized case-insensitively (`PRODUCTION` accepted, production guard enforced).
+- Added tests for each; final `./scripts/check.sh` 31 passed.

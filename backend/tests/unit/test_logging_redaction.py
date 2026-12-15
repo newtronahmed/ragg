@@ -15,6 +15,7 @@ def test_redact_sensitive_removes_sensitive_fields_recursively() -> None:
         "answer": "generated answer",
         "query_text": "sensitive legal query",
         "nested": [{"api_key": "raw-key", "safe": "kept"}],
+        "tags": {"Bearer set-secret-token"},
     }
 
     redacted = redact_sensitive(payload)
@@ -28,6 +29,7 @@ def test_redact_sensitive_removes_sensitive_fields_recursively() -> None:
     assert redacted["query_text"] == REDACTED
     assert redacted["nested"][0]["api_key"] == REDACTED
     assert redacted["nested"][0]["safe"] == "kept"
+    assert redacted["tags"] == [f"Bearer {REDACTED}"]
 
 
 def test_safe_json_formatter_redacts_extra_fields() -> None:

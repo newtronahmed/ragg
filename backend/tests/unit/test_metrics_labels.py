@@ -42,3 +42,22 @@ def test_forbidden_labels_rejected_for_histograms() -> None:
     registry = MetricsRegistry()
     with pytest.raises(ValueError):
         registry.observe("latency_ms", 10.0, {"tenant_id": "tenant-a"})
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf"), -1.0])
+def test_non_finite_or_negative_metric_values_rejected(value: float) -> None:
+    registry = MetricsRegistry()
+    with pytest.raises(ValueError):
+        registry.increment("requests_total", amount=value)
+    with pytest.raises(ValueError):
+        registry.observe("latency_ms", value)
+
+
+def test_metric_name_cannot_mix_counter_and_histogram() -> None:
+    registry = MetricsRegistry()
+    registry.increment("requests")
+    with pytest.raises(ValueError, match="already registered as a counter"):
+        registry.observe("requests", 10.0)
+    registry.observe("latency_ms", 10.0)
+    with pytest.raises(ValueError, match="already registered as a histogram"):
+        registry.increment("latency_ms")

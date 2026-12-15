@@ -1,7 +1,7 @@
 """Application configuration loaded from environment variables."""
 
 from typing import Any, Literal
-from urllib.parse import quote_plus
+from urllib.parse import quote
 
 from pydantic import SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -37,6 +37,13 @@ class Settings(BaseSettings):
 
     groq_api_key: SecretStr | None = None
 
+    @field_validator("env", mode="before")
+    @classmethod
+    def normalize_env(cls, value: Any) -> str:
+        if not isinstance(value, str):
+            raise ValueError("ENV must be a string")
+        return value.strip().lower()
+
     @field_validator("eval_log_queries", mode="before")
     @classmethod
     def validate_eval_log_queries(cls, value: Any) -> bool:
@@ -59,9 +66,13 @@ class Settings(BaseSettings):
 
     @property
     def database_url(self) -> str:
-        """SQLAlchemy async URL for the tenant-scoped runtime role (rag_app)."""
-        user = quote_plus(self.rag_app_db_user)
-        password = quote_plus(self.rag_app_db_password.get_secret_value())
+        """SQLAlchemy async URL for the tenant-scoped runtime role (rag_app).
+
+        Userinfo uses RFC 3986 percent-encoding (`quote`, not `quote_plus`):
+        spaces become %20, never literal '+' (asyncpg does not decode '+').
+        """
+        user = quote(self.rag_app_db_user, safe="")
+        password = quote(self.rag_app_db_password.get_secret_value(), safe="")
         return (
             f"postgresql+asyncpg://{user}:{password}@"
             f"{self.postgres_host}:{self.postgres_port}/{self.postgres_db}"

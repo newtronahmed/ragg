@@ -81,6 +81,8 @@ def redact_sensitive(value: Any) -> Any:
         return [redact_sensitive(item) for item in value]
     if isinstance(value, tuple):
         return tuple(redact_sensitive(item) for item in value)
+    if isinstance(value, (set, frozenset)):
+        return [redact_sensitive(item) for item in value]
     if isinstance(value, str):
         return redact_text(value)
     return value

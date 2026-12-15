@@ -42,7 +42,7 @@ def test_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_database_url_encodes_credentials(monkeypatch: pytest.MonkeyPatch) -> None:
     settings = make_settings(monkeypatch)
     assert settings.database_url == (
-        "postgresql+asyncpg://rag_app:p%40ss+word%2B%2F%3D@127.0.0.1:55432/hybrid_rag_db"
+        "postgresql+asyncpg://rag_app:p%40ss%20word%2B%2F%3D@127.0.0.1:55432/hybrid_rag_db"
     )
 
 
@@ -86,3 +86,10 @@ def test_missing_required_env_fails(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_invalid_env_value_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
     with pytest.raises(ValidationError):
         make_settings(monkeypatch, ENV="prod")
+
+
+def test_env_value_is_case_insensitive(monkeypatch: pytest.MonkeyPatch) -> None:
+    settings = make_settings(monkeypatch, ENV="PRODUCTION")
+    assert settings.env == "production"
+    with pytest.raises(ValidationError, match="EVAL_LOG_QUERIES must be false"):
+        make_settings(monkeypatch, ENV="PRODUCTION", EVAL_LOG_QUERIES="true")
