@@ -16,6 +16,7 @@ from app.api.me import router as me_router
 from app.api.metrics import router as metrics_router
 from app.core.config import Settings
 from app.core.db import create_engine, create_sessionmaker
+from app.observability.logging import SafeJsonFormatter
 from app.observability.metrics import ALLOWED_LABEL_VALUES, MetricsRegistry
 
 logger = logging.getLogger("app.api")
@@ -31,7 +32,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         await app.state.engine.dispose()
 
 
-def _normalize_endpoint(path: str) -> str:
+def _normalize_endpoint(request: Request) -> str:
+    route = request.scope.get("route")
+    template = getattr(route, "path", None)
+    path = template if isinstance(template, str) else request.url.path
     return path if path in ALLOWED_ENDPOINTS else "/unknown"
 
 
@@ -49,7 +53,7 @@ async def request_logging_middleware(
         return response
     finally:
         elapsed_ms = (time.perf_counter() - started) * 1000.0
-        endpoint = _normalize_endpoint(request.url.path)
+        endpoint = _normalize_endpoint(request)
         method = request.method if request.method in ALLOWED_METHODS else "GET"
         status_class = f"{status_code // 100}xx"
         labels = {"endpoint": endpoint, "method": method}
@@ -73,8 +77,17 @@ async def request_logging_middleware(
         )
 
 
+def _configure_app_logging() -> None:
+    logger.setLevel(logging.INFO)
+    if not any(isinstance(handler.formatter, SafeJsonFormatter) for handler in logger.handlers):
+        handler = logging.StreamHandler()
+        handler.setFormatter(SafeJsonFormatter())
+        logger.addHandler(handler)
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     effective_settings = settings if settings is not None else Settings()  # type: ignore[call-arg]
+    _configure_app_logging()
     engine = create_engine(effective_settings)
     app = FastAPI(title="Hybrid RAG Engine", lifespan=lifespan)
     app.state.settings = effective_settings

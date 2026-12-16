@@ -16,7 +16,7 @@ from pydantic import ValidationError
 from app.auth.principal import AuthPrincipal, get_current_principal, hash_api_key
 from app.core.config import Settings
 from app.core.db import get_session
-from app.main import create_app
+from app.main import _normalize_endpoint, create_app
 
 RAW_KEY = "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90"
 TENANT_ID = uuid.UUID("11111111-1111-1111-1111-111111111111")
@@ -174,6 +174,14 @@ def test_overridden_principal_dependency_contract(monkeypatch: pytest.MonkeyPatc
         response = client.get("/me")
     assert response.status_code == 200
     assert response.json()["tenant_id"] == str(TENANT_ID)
+
+
+def test_normalize_endpoint_uses_route_template_for_parameterized_paths() -> None:
+    class FakeRequest:
+        scope = {"route": type("Route", (), {"path": "/documents/{id}"})()}
+        url = type("Url", (), {"path": "/documents/12345678-1234-1234-1234-123456789012"})()
+
+    assert _normalize_endpoint(FakeRequest()) == "/documents/{id}"  # type: ignore[arg-type]
 
 
 def test_app_factory_rejects_unsafe_production_config(

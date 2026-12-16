@@ -24,7 +24,9 @@ AUTH_KEY_SELECT_SQL = text(
     "SELECT id, tenant_id, key_prefix, revoked_at FROM public.api_keys WHERE key_hash = :key_hash"
 )
 AUTH_TOUCH_KEY_SQL = text(
-    "UPDATE public.api_keys SET last_used_at = CURRENT_TIMESTAMP WHERE id = :key_id"
+    "UPDATE public.api_keys SET last_used_at = CURRENT_TIMESTAMP "
+    "WHERE id = :key_id "
+    "AND (last_used_at IS NULL OR last_used_at < CURRENT_TIMESTAMP - INTERVAL '1 minute')"
 )
 
 

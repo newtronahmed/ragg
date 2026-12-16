@@ -76,9 +76,12 @@ Success: no issues found in 21 source files
 69 passed, 1 warning in 0.56s
 ```
 
-Review follow-up polish: middleware now logs a warning if bounded-label guard
-rejects a metric; health session adapter rejects unexpected query args;
-`verify_api_key` docstring clarified. Final check remains green: 69 passed.
+Review follow-up polish: middleware logs a warning on bounded-label rejection,
+health adapter rejects unexpected query args, `verify_api_key` docstring
+clarified, `SafeJsonFormatter` wired into `create_app`, route template labels
+normalized, `last_used_at` updates throttled. Final check: ruff/mypy OK, pytest
+70 passed; transcript retains the earlier 69-passed run and final command rerun
+is in PR update.
 
 `uv --directory backend run python -m app.cli verify-invariants`: `invariants: ok`.
 

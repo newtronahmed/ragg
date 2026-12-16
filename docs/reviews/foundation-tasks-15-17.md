@@ -38,6 +38,13 @@
 - `./scripts/check.sh`: ruff format/check OK, mypy 21 files OK, pytest 69 passed;
   `python -m app.cli verify-invariants` ok.
 
+## PR #4 review notes (2026-12-16)
+
+- Route normalization now uses `request.scope["route"].path` template when available, preserving bounded labels for future parameterized endpoints like `/documents/{id}`; unit tested.
+- `create_app()` now wires `SafeJsonFormatter` onto `app.api` logger handler once, activating redaction at runtime.
+- `last_used_at` update throttled to at most once per minute per key (`AND (last_used_at IS NULL OR last_used_at < CURRENT_TIMESTAMP - INTERVAL '1 minute')`), reducing row-lock contention.
+- Re-ran `./scripts/check.sh`: ruff/mypy OK, pytest 70 passed (added route-template test).
+
 ## Follow-ups
 
 - Integration tests Tasks 18-23 prove real-policy auth lookup, pool-reuse GUC
