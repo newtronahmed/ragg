@@ -370,12 +370,23 @@ behavior.
   grants EXECUTE to PUBLIC by default); `rag_app` has no EXECUTE.
 - Provisioning creates partition, HNSW index, tenant row, API key, audit event
   and results in the parent BM25 declaration's auto-attached child BM25 index;
-  second provision is a no-op; an induced failure rolls back all changes.
+  second provision is a no-op; concurrent provision serializes via
+  transaction-scoped advisory lock keyed on tenant UUID and the waiter returns
+  no-op; an induced failure rolls back all changes.
+- No-op path verifies partition, HNSW index, BM25 child index, forced RLS and
+  tenant_isolation policy; any missing piece raises partial-provisioning-state
+  loudly instead of silently returning.
 - Child partition has RLS enabled + forced and the same tenant_isolation policy
   applied in provisioning; no direct grants to rag_app on child partition.
 - Does not attempt a second child BM25 index (which errors in 0.24.1).
-- Deprovision drops partition and revokes keys; writes audit.
+- Deprovision drops partition, revokes keys, marks `tenants.deprovisioned_at`;
+  writes audit; audit history remains and re-provisioning fails loudly.
+- Repeat deprovision of an already deprovisioned tenant is an idempotent no-op
+  with no extra audit event; if partition still exists in that state, raise.
 - Keys are never stored plaintext in DB/audit.
+- Provides `list_tenants_for_invariants()` SECURITY DEFINER helper returning
+  active tenant ids (deprovisioned excluded) for the invariant checker; EXECUTE
+  revoked from PUBLIC and granted only to `rag_provisioner` and `rag_app`.
 
 **Verification:**
 - `alembic upgrade head` then call functions as `rag_provisioner` in integration
@@ -398,10 +409,11 @@ for role safety and tenant partition/index/RLS invariants; used by health and
 CLI.
 
 **Acceptance criteria:**
-- Checks: current role is not superuser/BYPASSRLS; every tenant has matching
-  UUID-derived partition with HNSW + auto-attached child BM25 index (and parent
-  BM25 declaration exists); RLS enabled/forced on tenant tables; returns list
-  of violations, fail-closed if query errors.
+- Checks: current role is not superuser/BYPASSRLS; every active tenant
+  (`deprovisioned_at IS NULL`, exposed via `list_tenants_for_invariants()`)
+  has matching UUID-derived partition with HNSW + auto-attached child BM25
+  index (and parent BM25 declaration exists); RLS enabled/forced on tenant
+  tables; returns list of violations, fail-closed if query errors.
 - Unit tests with mocked query results cover healthy and each violation.
 
 **Verification:**
@@ -740,7 +752,10 @@ Docker available, and write foundation runbooks/README updates.
   commands from specs, role separation, backup/restore stub status, and that
   tenant row deletion fails intentionally while audit rows exist because
   audit_events FKs are ON DELETE RESTRICT (deprovision drops partition/revokes
-  keys, never deletes audit history); no secrets.
+  keys, never deletes audit history); provisioning runbook also documents that
+  deprovision retains `documents`/`document_attempts` metadata rows (and
+  revoked keys/tenant row) for audit, plus the cleanup/GC expectations for
+  those retained rows; no secrets.
 - `README.md` updated with local quickstart commands and links to specs.
 
 **Verification:**

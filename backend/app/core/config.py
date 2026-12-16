@@ -44,6 +44,15 @@ class Settings(BaseSettings):
             raise ValueError("ENV must be a string")
         return value.strip().lower()
 
+    @field_validator("groq_api_key", mode="before")
+    @classmethod
+    def normalize_optional_groq_key(cls, value: Any) -> Any:
+        if value is None:
+            return None
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
+
     @field_validator("eval_log_queries", mode="before")
     @classmethod
     def validate_eval_log_queries(cls, value: Any) -> bool:

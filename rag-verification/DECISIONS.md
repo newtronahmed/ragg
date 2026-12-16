@@ -51,14 +51,25 @@ or an explicitly documented limitation.
   Has only the grants its work needs.
 - **`rag_migrator`** — schema owner used only by Alembic.
   Non-superuser, no `BYPASSRLS`. Forced RLS applies if it queries rows.
-  Never serves application traffic.
+  Never serves application traffic. It is a member of `rag_provision_owner`
+  (bootstrap) so it can still run migrations after migration 0002 transfers
+  ownership of `document_chunks` and `chunk_entities` to that role.
 - **`rag_provisioner`** — login role used only by the admin CLI.
-  It has no direct table rights. It has `EXECUTE` only on two
-  `SECURITY DEFINER` functions owned by a non-login `rag_provision_owner`
-  role: `provision_tenant(uuid)` and `deprovision_tenant(uuid)`.
-  Those functions perform the UUID-derived partition + HNSW/BM25 index
-  creation, tenant row insert, first-key mint, and decommission in one
-  transaction. Audit events are written for each operation.
+  It has no direct table rights. It has `EXECUTE` on the
+  `SECURITY DEFINER` functions owned by the non-login `rag_provision_owner`
+  role: `provision_tenant(uuid)`, `deprovision_tenant(uuid)`, and
+  `list_tenants_for_invariants()` (the last also granted to `rag_app` for
+  health invariant checks, returning only active tenant IDs).
+  Those functions perform the UUID-derived partition + auto-attached BM25 and
+  HNSW index creation, tenant row insert, first-key mint, and decommission in
+  one transaction. Audit events are written for each operation.
+- **`rag_provision_owner`** — non-login owner of the provisioning/invariant
+  functions and, from migration 0002, of `document_chunks` and `chunk_entities`
+  because PostgreSQL partition `CREATE PARTITION OF` / `DETACH PARTITION`
+  requires parent table ownership (no grantable ALTER privilege exists).
+  It has schema CREATE/USAGE and DML grants on `tenants`/`api_keys`/
+  `audit_events`; FORCE RLS still applies and functions set transaction-local
+  `app.tenant_id`.
 - Superuser is reserved for initial cluster bootstrap only: creating roles,
   the database, and extensions such as `vector` and `pg_search`.
   Superuser is never used by the API, worker, or routine provisioning.
@@ -85,7 +96,9 @@ or an explicitly documented limitation.
   partition, create its HNSW index (BM25 child index comes from the parent
   declaration), mint the first API key. A forced failure partway leaves nothing
   partial. Concurrent provisioning for the same tenant is a no-op.
-- Decommissioning drops the partition and revokes keys.
+- Decommissioning drops the partition, marks `tenants.deprovisioned_at`, and
+  revokes keys; audit history remains; re-provisioning a deprovisioned tenant
+  fails loudly.
 - Startup health check verifies every tenant in `tenants` has a matching
   partition and that RLS is enabled/forced.
 - `rag_app` gets no privileges on child partitions directly; it accesses only
