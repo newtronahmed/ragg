@@ -89,8 +89,10 @@ integration-tests: running pytest tests/integration
 Review follow-up polish: key-length assertions no longer embed raw keys,
 forced-RLS owner unset-context zero-row assertions added, admin health role
 violation test added, cleanup failures warn without masking test failures,
-bootstrap project-target comment added. Final runs: unit 70 passed; full
-integration 16 passed in 2.55s.
+bootstrap project-target comment added, and companion `rag_app` EXPLAIN checks
+inside tenant-context transaction added for vector partition pruning + BM25
+child index use. Final runs: unit 70 passed; full integration 16 passed in
+2.55s (explain selector re-verified after the companion check).
 
 Unit/lint/type (`./scripts/check.sh`): ruff format/check OK, mypy 21 source files
 OK, pytest 70 passed (1 upstream Starlette httpx deprecation warning).

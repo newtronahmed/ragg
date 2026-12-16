@@ -81,3 +81,25 @@ async def test_explain_prunes_target_partition_and_uses_bm25_index(
         f"WHERE tenant_id = '{tenant_a}'::uuid AND content ||| 'legal'"
     )
     assert [row["content"] for row in matched] == ["tenant a legal contract alpha"]
+
+    app = await connect("app")
+    async with app.transaction():
+        await app.execute("SELECT set_config('app.tenant_id', $1, true)", str(tenant_a))
+        app_vector_plan = await _explain(
+            app,
+            "SELECT id FROM public.document_chunks "
+            f"WHERE tenant_id = '{tenant_a}'::uuid "
+            "ORDER BY embedding <=> array_fill(0.01::real, ARRAY[384])::vector LIMIT 5",
+        )
+        assert partition_a in app_vector_plan
+        assert partition_b not in app_vector_plan
+        app_bm25_plan = await _explain(
+            app,
+            "SELECT id, pdb.score(id) FROM public.document_chunks "
+            f"WHERE tenant_id = '{tenant_a}'::uuid AND content ||| 'legal' "
+            "ORDER BY pdb.score(id) DESC LIMIT 5",
+        )
+        assert partition_a in app_bm25_plan
+        assert partition_b not in app_bm25_plan
+        assert "ParadeDB Base Scan" in app_bm25_plan
+        assert child_bm25_index in app_bm25_plan or "bm25" in app_bm25_plan.lower()

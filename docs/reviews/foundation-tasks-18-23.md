@@ -27,6 +27,12 @@
 - Selector runs verified: `--test roles`, `--test provisioning`, `--test isolation`, `--test pool`, `--test audit-api`, `--test explain`, `--test smoke`
 - Harness fix: initial race where ParadeDB init temporary server satisfied local-socket healthcheck; compose healthcheck now probes TCP (`pg_isready -h 127.0.0.1`) and harness also checks TCP port readiness before bootstrap/migrate.
 
+## PR #5 review notes (2026-12-17)
+
+- Added companion `rag_app` `EXPLAIN` checks inside a `set_config('app.tenant_id', ..., true)` transaction for both vector partition pruning and BM25 child index use (`test_explain.py`); verified `./scripts/integration-tests.sh --slice foundation --test explain` passes.
+- Bootstrap idempotency/port-allocation TOCTOU and compose TCP healthcheck notes accepted as documented.
+- Re-ran `./scripts/check.sh`: 70 unit tests, ruff, mypy OK.
+
 ## Follow-ups
 
 - Task 24/25 formal gate summary/CI integration job and runbooks.
