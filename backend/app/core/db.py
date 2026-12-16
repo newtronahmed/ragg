@@ -6,6 +6,7 @@ import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
+from fastapi import Request
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
@@ -56,4 +57,11 @@ async def tenant_transaction(
     normalized_tenant_id = normalize_tenant_id(tenant_id)
     async with session.begin():
         await session.execute(TENANT_CONTEXT_SQL, {"tenant_id": normalized_tenant_id})
+        yield session
+
+
+async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
+    """FastAPI dependency yielding a request-scoped AsyncSession from app state."""
+    session_factory: async_sessionmaker[AsyncSession] = request.app.state.sessionmaker
+    async with session_factory() as session:
         yield session
