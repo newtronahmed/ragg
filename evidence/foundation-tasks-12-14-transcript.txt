@@ -1,0 +1,215 @@
+# Tasks 12-14 command + catalog transcript (fresh migration 0001+0002)
+
+$ uv --directory backend run alembic downgrade base
+$ uv --directory backend run alembic upgrade head
+$ uv --directory backend run alembic upgrade head (no-op)
+$ uv --directory backend run alembic current
+0002_provisioning_functions (head)
+
+$ psql (as postgres) function ownership/security and grants
+           proname           |        owner        | security_definer 
+-----------------------------+---------------------+------------------
+ deprovision_tenant          | rag_provision_owner | t
+ list_tenants_for_invariants | rag_provision_owner | t
+ provision_tenant            | rag_provision_owner | t
+(3 rows)
+
+      role       | provision | deprovision | list_tenants 
+-----------------+-----------+-------------+--------------
+ rag_provisioner | t         | t           | t
+ rag_app         | f         | f           | t
+(2 rows)
+
+
+$ psql (as rag_provisioner) provision tenant, second call no-op (plaintext key length only)
+              tenant_id               |                key_id                | key_prefix | key_len | created 
+--------------------------------------+--------------------------------------+------------+---------+---------
+ cccccccc-cccc-cccc-cccc-cccccccccccc | fa7e20fd-e1fb-48ff-a1b1-693518029dbf | 4d9e6e2f   |      64 | t
+(1 row)
+
+              tenant_id               |                key_id                | key_prefix | plaintext_null | created 
+--------------------------------------+--------------------------------------+------------+----------------+---------
+ cccccccc-cccc-cccc-cccc-cccccccccccc | fa7e20fd-e1fb-48ff-a1b1-693518029dbf | 4d9e6e2f   | t              | f
+(1 row)
+
+
+$ psql (as postgres) partition, indexes, RLS, ownership, audit, api key hash
+                         relname                         |        owner        | relrowsecurity | relforcerowsecurity 
+---------------------------------------------------------+---------------------+----------------+---------------------
+ document_chunks_tenant_cccccccccccccccccccccccccccccccc | rag_provision_owner | t              | t
+(1 row)
+
+                            indexname                            |   method    
+-----------------------------------------------------------------+-------------
+ dc_cccccccccccccccccccccccccccccccc_embedding_hnsw              | USING hnsw
+ document_chunks_tenant_cccccccccccccc_tenant_id_document_id_idx | USING btree
+ document_chunks_tenant_ccccccccccccccccccccccccc_id_content_idx | USING bm25
+ document_chunks_tenant_cccccccccccccccccccccccccccccccc_pkey    | USING btree
+(4 rows)
+
+                        tablename                        |    policyname    | cmd 
+---------------------------------------------------------+------------------+-----
+ document_chunks_tenant_cccccccccccccccccccccccccccccccc | tenant_isolation | ALL
+(1 row)
+
+       action       | target_type |              target_id               |                                   metadata                                   
+--------------------+-------------+--------------------------------------+------------------------------------------------------------------------------
+ tenant.provisioned | tenant      | cccccccc-cccc-cccc-cccc-cccccccccccc | {"key_id": "fa7e20fd-e1fb-48ff-a1b1-693518029dbf", "key_prefix": "4d9e6e2f"}
+(1 row)
+
+              tenant_id               | key_prefix | hash_len | active 
+--------------------------------------+------------+----------+--------
+ cccccccc-cccc-cccc-cccc-cccccccccccc | 4d9e6e2f   |       64 | t
+(1 row)
+
+                  id                  | active_tenant 
+--------------------------------------+---------------
+ cccccccc-cccc-cccc-cccc-cccccccccccc | t
+(1 row)
+
+
+$ psql (as rag_provisioner) list_tenants_for_invariants before deprovision
+              tenant_id               
+--------------------------------------
+ cccccccc-cccc-cccc-cccc-cccccccccccc
+(1 row)
+
+
+$ uv --directory backend run python -m app.cli verify-invariants (active tenant)
+invariants: ok
+
+$ psql (as rag_provisioner) deprovision tenant
+ deprovision_tenant 
+--------------------
+ 
+(1 row)
+
+ tenant_id 
+-----------
+(0 rows)
+
+
+$ psql (as postgres) post-deprovision state
+ partition_after_deprovision 
+-----------------------------
+ 
+(1 row)
+
+                  id                  | deprovisioned 
+--------------------------------------+---------------
+ cccccccc-cccc-cccc-cccc-cccccccccccc | t
+(1 row)
+
+              tenant_id               | revoked 
+--------------------------------------+---------
+ cccccccc-cccc-cccc-cccc-cccccccccccc | t
+(1 row)
+
+        action        |                                   metadata                                   
+----------------------+------------------------------------------------------------------------------
+ tenant.provisioned   | {"key_id": "fa7e20fd-e1fb-48ff-a1b1-693518029dbf", "key_prefix": "4d9e6e2f"}
+ tenant.deprovisioned | {"revoked_keys": 1}
+(2 rows)
+
+
+$ uv --directory backend run python -m app.cli verify-invariants (after deprovision)
+invariants: ok
+
+$ uv --directory backend run python -m app.cli provision --tenant-id dddddddd-dddd-dddd-dddd-dddddddddddd (api_key redacted)
+tenant_id=dddddddd-dddd-dddd-dddd-dddddddddddd
+key_id=daa9c99d-2b80-43f0-b48a-732e77909b82
+key_prefix=2cd9a10d
+created=true
+api_key=[REDACTED]
+$ uv --directory backend run python -m app.cli verify-invariants
+invariants: ok
+$ uv --directory backend run python -m app.cli deprovision --tenant-id dddddddd-dddd-dddd-dddd-dddddddddddd
+deprovisioned tenant_id=dddddddd-dddd-dddd-dddd-dddddddddddd
+$ uv --directory backend run python -m app.cli verify-invariants
+invariants: ok
+
+$ uv --directory backend run python -m app.cli --help
+usage: python -m app.cli [-h] {provision,deprovision,verify-invariants} ...
+
+Hybrid RAG tenant provisioning and invariant administration
+
+positional arguments:
+  {provision,deprovision,verify-invariants}
+    provision           provision a tenant and mint first API key
+    deprovision         drop tenant partition and revoke keys
+    verify-invariants   verify role, RLS, and partition invariants
+
+options:
+  -h, --help            show this help message and exit
+
+$ ./scripts/check.sh
+27 files already formatted
+All checks passed!
+Success: no issues found in 14 source files
+...............................................                          [100%]
+47 passed in 0.28s
+
+$ uv --directory backend run alembic downgrade 0001
+$ uv --directory backend run alembic current (expect 0001_foundation)
+0001_foundation
+$ psql (as postgres) after downgrade 0001: function count and table owners
+ provisioning_functions_remaining 
+----------------------------------
+                                0
+(1 row)
+
+     relname     |    owner     
+-----------------+--------------
+ chunk_entities  | rag_migrator
+ document_chunks | rag_migrator
+(2 rows)
+
+$ uv --directory backend run alembic upgrade head
+$ uv --directory backend run alembic current (expect 0002_provisioning_functions)
+0002_provisioning_functions (head)
+
+$ concurrency check: two simultaneous provision calls for same tenant (fresh tenant eeee...)
+--- session 1 ---
+              tenant_id               | key_prefix | created 
+--------------------------------------+------------+---------
+ eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee | ...
+(1 row)
+
+--- session 2 ---
+              tenant_id               | key_prefix | created 
+--------------------------------------+------------+---------
+ eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee | ...
+(1 row)
+
+$ psql (as postgres) row/audit counts after concurrent calls
+ tenant_rows 
+-------------
+           1
+(1 row)
+
+ audit_events 
+--------------
+            1
+(1 row)
+
+$ psql (as postgres) drop HNSW index to simulate partial state, then provision no-op must fail loudly
+DROP INDEX
+ERROR:  partial provisioning state: tenant eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee partition lacks HNSW index dc_eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee_embedding_hnsw
+
+$ psql (as rag_provisioner) deprovision partial tenant despite missing HNSW (drops partition) and repeat deprovision is idempotent no new audit
+ deprovision_tenant 
+--------------------
+ 
+(1 row)
+
+ deprovision_tenant 
+--------------------
+ 
+(1 row)
+
+$ ./scripts/check.sh (final)
+27 files already formatted
+All checks passed!
+Success: no issues found in 14 source files
+.................................................                        [100%]
+49 passed in 0.40s

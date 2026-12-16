@@ -155,18 +155,25 @@ models beyond auth, and web.
 - `rag_app`: login role; used by API runtime (and worker later). Non-superuser,
   non-owner, no `BYPASSRLS`; receives tenant-scoped RLS grants only; no direct
   grants on partition children.
-- `rag_migrator`: login role; non-superuser, non-BYPASSRLS; owns schema/tables
-  and runs Alembic. Never serves HTTP or worker traffic.
+- `rag_migrator`: login role; non-superuser, non-BYPASSRLS; owns schema and
+  most tables and runs Alembic; member of `rag_provision_owner` so it keeps
+  migration privileges after 0002 transfers `document_chunks` and
+  `chunk_entities` ownership for partition DDL. Never serves HTTP/worker.
 - `rag_provisioner`: login role for admin CLI only; no direct table rights;
-  EXECUTE on provisioning/deprovision functions only.
-- `rag_provision_owner`: non-login role owning the SECURITY DEFINER provisioning
-  functions.
+  EXECUTE on provisioning/deprovision functions and
+  `list_tenants_for_invariants()` only.
+- `rag_provision_owner`: non-login role owning the SECURITY DEFINER
+  provisioning/invariant functions and (from 0002) `document_chunks` and
+  `chunk_entities` needed for partition DDL ownership checks; schema CREATE/USAGE
+  and needed DML grants; forced RLS applies with transaction-local tenant context.
 - Superuser: only bootstrap script creates roles/extensions/database and stores
   no app credentials.
 
 ### Schema (first slice)
 
-- `tenants`: `id UUID PRIMARY KEY`, `name TEXT`, `created_at`, etc.
+- `tenants`: `id UUID PRIMARY KEY`, `name TEXT`, `deprovisioned_at TIMESTAMPTZ`,
+  `created_at`, etc. Deprovision marks `deprovisioned_at`, drops the partition,
+  and revokes keys; audit history remains and re-provisioning is not supported.
 - `api_keys`: `id`, `tenant_id` FK, `key_hash` (unique), `key_prefix`,
   `revoked_at`, `last_used_at`, `created_at`.
 - `audit_events`: append-only, tenant-scoped, as in DECISIONS §13.2; app can

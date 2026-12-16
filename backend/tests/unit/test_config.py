@@ -83,6 +83,11 @@ def test_missing_required_env_fails(monkeypatch: pytest.MonkeyPatch) -> None:
             Settings(_env_file=None)  # type: ignore[call-arg]
 
 
+def test_blank_groq_key_normalizes_to_none(monkeypatch: pytest.MonkeyPatch) -> None:
+    settings = make_settings(monkeypatch, GROQ_API_KEY="   ")
+    assert settings.groq_api_key is None
+
+
 def test_invalid_env_value_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
     with pytest.raises(ValidationError):
         make_settings(monkeypatch, ENV="prod")

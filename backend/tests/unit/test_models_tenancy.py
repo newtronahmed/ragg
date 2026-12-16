@@ -11,6 +11,7 @@ def test_tenancy_tables_and_columns() -> None:
     assert "id" in tenants.c
     assert tenants.c.id.primary_key
     assert "name" in tenants.c
+    assert tenants.c.deprovisioned_at.nullable
     assert "created_at" in tenants.c
     assert not tenants.c.created_at.nullable
 
