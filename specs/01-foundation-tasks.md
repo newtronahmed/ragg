@@ -752,7 +752,10 @@ Docker available, and write foundation runbooks/README updates.
   commands from specs, role separation, backup/restore stub status, and that
   tenant row deletion fails intentionally while audit rows exist because
   audit_events FKs are ON DELETE RESTRICT (deprovision drops partition/revokes
-  keys, never deletes audit history); no secrets.
+  keys, never deletes audit history); provisioning runbook also documents that
+  deprovision retains `documents`/`document_attempts` metadata rows (and
+  revoked keys/tenant row) for audit, plus the cleanup/GC expectations for
+  those retained rows; no secrets.
 - `README.md` updated with local quickstart commands and links to specs.
 
 **Verification:**

@@ -39,6 +39,12 @@
 - Optional notes only: check for unrevoked keys in already-deprovisioned branch;
   show literal created values in transcript; namespace future advisory locks.
 
+## PR #3 review notes (2026-12-16)
+
+- Downgrade ownership restore: verified in `evidence/foundation-tasks-12-14-transcript.txt` via explicit `alembic downgrade 0001` as `rag_migrator` (functions 0, owners restored to `rag_migrator`, then upgrade head returns 0002 head); bootstrap grants `rag_provision_owner` to `rag_migrator` so ownership checks pass.
+- Deprovision leaves `documents`/`document_attempts`/revoked key/tenant metadata rows for audit retention; Task 25 provisioning runbook updated to state this and document cleanup/GC expectations.
+- `expected_partition_name` relies on canonical UUID text (asyncpg/uuid.UUID always returns canonical lowercase), no change needed.
+
 ## Follow-ups
 
 - Integration tests Tasks 19-23 automate role grants, rollback atomicity, RLS isolation, pool reuse, audit immutability, and EXPLAIN gates.
