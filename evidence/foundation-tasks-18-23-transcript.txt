@@ -1,0 +1,60 @@
+integration-tests: starting isolated pinned stack project=ragg_integration_41612
+ Network ragg_integration_41612_default  Creating
+ Network ragg_integration_41612_default  Created
+ Volume "ragg_integration_41612_pgdata"  Creating
+ Volume "ragg_integration_41612_pgdata"  Created
+ Volume "ragg_integration_41612_redisdata"  Creating
+ Volume "ragg_integration_41612_redisdata"  Created
+ Volume "ragg_integration_41612_miniodata"  Creating
+ Volume "ragg_integration_41612_miniodata"  Created
+ Container ragg_integration_41612-redis-1  Creating
+ Container ragg_integration_41612-minio-1  Creating
+ Container ragg_integration_41612-paradedb-1  Creating
+ Container ragg_integration_41612-minio-1  Created
+ Container ragg_integration_41612-paradedb-1  Created
+ Container ragg_integration_41612-redis-1  Created
+ Container ragg_integration_41612-minio-1  Starting
+ Container ragg_integration_41612-redis-1  Starting
+ Container ragg_integration_41612-paradedb-1  Starting
+ Container ragg_integration_41612-redis-1  Started
+ Container ragg_integration_41612-minio-1  Started
+ Container ragg_integration_41612-paradedb-1  Started
+integration-tests: bootstrap (run 1)
+NOTICE:  extension "vector" already exists, skipping
+CREATE EXTENSION
+NOTICE:  extension "pg_search" already exists, skipping
+CREATE EXTENSION
+CREATE ROLE
+ALTER ROLE
+CREATE ROLE
+ALTER ROLE
+CREATE ROLE
+ALTER ROLE
+CREATE ROLE
+ALTER ROLE
+ALTER SCHEMA
+GRANT
+GRANT
+GRANT ROLE
+GRANT
+bootstrap-db: extensions and roles ensured
+integration-tests: bootstrap (run 2, idempotency)
+NOTICE:  extension "vector" already exists, skipping
+CREATE EXTENSION
+NOTICE:  extension "pg_search" already exists, skipping
+CREATE EXTENSION
+ALTER ROLE
+ALTER ROLE
+ALTER ROLE
+ALTER ROLE
+ALTER SCHEMA
+GRANT
+GRANT
+NOTICE:  role "rag_migrator" has already been granted membership in role "rag_provision_owner" by role "postgres"
+GRANT ROLE
+GRANT
+bootstrap-db: extensions and roles ensured
+integration-tests: alembic upgrade head
+integration-tests: running pytest tests/integration
+................                                                         [100%]
+16 passed in 2.55s

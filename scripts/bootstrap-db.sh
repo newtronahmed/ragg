@@ -26,10 +26,11 @@ esac
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
-if [[ -f .env ]]; then
+ENV_FILE="${ENV_FILE:-$ROOT_DIR/.env}"
+if [[ -f "$ENV_FILE" ]]; then
   set -a
   # shellcheck disable=SC1091
-  source .env
+  source "$ENV_FILE"
   set +a
 fi
 
@@ -47,6 +48,7 @@ for var_name in "${required_vars[@]}"; do
   fi
 done
 
+# Targets the project implied by exported COMPOSE_PROJECT_NAME (or compose name: ragg).
 compose=(docker compose -f "$ROOT_DIR/compose.yaml")
 "${compose[@]}" exec -T paradedb true >/dev/null 2>&1 || {
   echo "bootstrap-db: paradedb service is not running; start the stack first" >&2
