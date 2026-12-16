@@ -646,6 +646,9 @@ pooled connection reuse.
   unsafe role/missing partition; `/metrics` expected series present bounded
   labels only.
 - Production config rejects `EVAL_LOG_QUERIES=true` in startup test.
+- `rag_app` can UPDATE only `api_keys.last_used_at` (column-level), not
+  `key_hash`, `revoked_at`, `tenant_id`, or `key_prefix` (assert via
+  `has_column_privilege`).
 
 **Verification:**
 - `./scripts/integration-tests.sh --slice foundation --test audit-api`
@@ -724,7 +727,10 @@ Docker available, and write foundation runbooks/README updates.
   `scripts/integration-tests.sh --slice foundation`; uploads raw logs as
   artifacts; doesn't use production secrets.
 - `docs/runbooks/bootstrap.md`, `provisioning.md`, `recovery.md` document exact
-  commands from specs, role separation, backup/restore stub status; no secrets.
+  commands from specs, role separation, backup/restore stub status, and that
+  tenant row deletion fails intentionally while audit rows exist because
+  audit_events FKs are ON DELETE RESTRICT (deprovision drops partition/revokes
+  keys, never deletes audit history); no secrets.
 - `README.md` updated with local quickstart commands and links to specs.
 
 **Verification:**
