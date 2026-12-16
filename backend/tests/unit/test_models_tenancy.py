@@ -28,6 +28,12 @@ def test_tenancy_tables_and_columns() -> None:
         for constraint in api_keys.constraints
         if hasattr(constraint, "columns")
     )
+    assert any(
+        constraint.name == "uq_api_keys_tenant_id_id"
+        and [column.name for column in constraint.columns] == ["tenant_id", "id"]
+        for constraint in api_keys.constraints
+        if hasattr(constraint, "columns")
+    )
     assert "idx_api_keys_tenant" in {index.name for index in api_keys.indexes}
     assert {fk.target_fullname for fk in api_keys.foreign_keys} == {"tenants.id"}
 
@@ -54,6 +60,18 @@ def test_tenancy_tables_and_columns() -> None:
     }.issubset({index.name for index in audit_events.indexes})
     assert {fk.target_fullname for fk in audit_events.foreign_keys} == {
         "tenants.id",
+        "api_keys.tenant_id",
         "api_keys.id",
     }
+    actor_fk = next(
+        constraint
+        for constraint in audit_events.constraints
+        if getattr(constraint, "name", None) == "fk_audit_events_actor_key_id_api_keys"
+    )
+    assert [column.name for column in actor_fk.columns] == ["tenant_id", "actor_key_id"]
+    assert {element.target_fullname for element in actor_fk.elements} == {
+        "api_keys.tenant_id",
+        "api_keys.id",
+    }
+    assert actor_fk.ondelete == "RESTRICT"
     assert all(fk.ondelete == "RESTRICT" for fk in audit_events.foreign_keys)

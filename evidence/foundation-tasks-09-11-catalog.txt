@@ -31,16 +31,17 @@ $ psql (as postgres) catalog verification — migration 0001_foundation
 (7 rows)
 
 --- policies ---
-     tablename     |    policyname    | cmd |                                         qual                                         |                                      with_check                                      
--------------------+------------------+-----+--------------------------------------------------------------------------------------+--------------------------------------------------------------------------------------
- api_keys          | tenant_isolation | ALL | (tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) | (tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)
- audit_events      | tenant_isolation | ALL | (tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) | (tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)
- chunk_entities    | tenant_isolation | ALL | (tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) | (tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)
- document_attempts | tenant_isolation | ALL | (tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) | (tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)
- document_chunks   | tenant_isolation | ALL | (tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) | (tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)
- documents         | tenant_isolation | ALL | (tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) | (tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)
- tenants           | tenant_isolation | ALL | (id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)        | (id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)
-(7 rows)
+     tablename     |     policyname      |  cmd   |                                           qual                                            |                                      with_check                                      
+-------------------+---------------------+--------+-------------------------------------------------------------------------------------------+--------------------------------------------------------------------------------------
+ api_keys          | api_key_auth_lookup | SELECT | ((key_hash)::text = NULLIF(current_setting('app.lookup_key_hash'::text, true), ''::text)) | 
+ api_keys          | tenant_isolation    | ALL    | (tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)      | (tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)
+ audit_events      | tenant_isolation    | ALL    | (tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)      | (tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)
+ chunk_entities    | tenant_isolation    | ALL    | (tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)      | (tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)
+ document_attempts | tenant_isolation    | ALL    | (tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)      | (tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)
+ document_chunks   | tenant_isolation    | ALL    | (tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)      | (tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)
+ documents         | tenant_isolation    | ALL    | (tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)      | (tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)
+ tenants           | tenant_isolation    | ALL    | (id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)             | (id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)
+(8 rows)
 
 --- audit triggers ---
               tgname               |                                                                       pg_get_triggerdef                                                                       
@@ -104,11 +105,26 @@ $ psql (as postgres) catalog verification — migration 0001_foundation
  tenant_id    | t          | f
 (5 rows)
 
---- audit FK delete actions ---
-                conname                |                         pg_get_constraintdef                          
----------------------------------------+-----------------------------------------------------------------------
- fk_audit_events_actor_key_id_api_keys | FOREIGN KEY (actor_key_id) REFERENCES api_keys(id) ON DELETE RESTRICT
+--- audit FKs ---
+                conname                |                                    pg_get_constraintdef                                     
+---------------------------------------+---------------------------------------------------------------------------------------------
+ fk_audit_events_actor_key_id_api_keys | FOREIGN KEY (tenant_id, actor_key_id) REFERENCES api_keys(tenant_id, id) ON DELETE RESTRICT
  fk_audit_events_tenant_id_tenants     | FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE RESTRICT
+(2 rows)
+
+--- composite document FKs ---
+    table_name     |                conname                |                                    pg_get_constraintdef                                     
+-------------------+---------------------------------------+---------------------------------------------------------------------------------------------
+ audit_events      | fk_audit_events_actor_key_id_api_keys | FOREIGN KEY (tenant_id, actor_key_id) REFERENCES api_keys(tenant_id, id) ON DELETE RESTRICT
+ document_attempts | fk_document_attempts_document_tenant  | FOREIGN KEY (tenant_id, document_id) REFERENCES documents(tenant_id, id) ON DELETE CASCADE
+ document_chunks   | fk_document_chunks_document_tenant    | FOREIGN KEY (tenant_id, document_id) REFERENCES documents(tenant_id, id) ON DELETE CASCADE
+(3 rows)
+
+--- unique constraints on api_keys/documents ---
+ table_name |          conname          |  pg_get_constraintdef  
+------------+---------------------------+------------------------
+ api_keys   | uq_api_keys_tenant_id_id  | UNIQUE (tenant_id, id)
+ documents  | uq_documents_tenant_id_id | UNIQUE (tenant_id, id)
 (2 rows)
 
 
@@ -129,7 +145,7 @@ ROLLBACK
 (1 row)
 
 
-$ psql (as rag_migrator) audit append-only and RLS checks (expected errors shown)
+$ psql (as rag_migrator) audit append-only, RLS, cross-tenant FK, auth lookup policy (expected errors shown)
  current_user | rolsuper | rolbypassrls 
 --------------+----------+--------------
  rag_migrator | f        | f
@@ -147,4 +163,56 @@ ERROR:  audit_events is append-only
 ROLLBACK
 BEGIN
 ERROR:  new row violates row-level security policy for table "tenants"
+ROLLBACK
+BEGIN
+              set_config              
+--------------------------------------
+ aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa
+(1 row)
+
+INSERT 0 1
+INSERT 0 1
+              set_config              
+--------------------------------------
+ bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb
+(1 row)
+
+INSERT 0 1
+INSERT 0 1
+              set_config              
+--------------------------------------
+ aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa
+(1 row)
+
+ERROR:  insert or update on table "document_attempts" violates foreign key constraint "fk_document_attempts_document_tenant"
+DETAIL:  Key is not present in table "documents".
+ROLLBACK
+BEGIN
+              set_config              
+--------------------------------------
+ 44444444-4444-4444-4444-444444444444
+(1 row)
+
+INSERT 0 1
+INSERT 0 1
+ set_config 
+------------
+ 
+(1 row)
+
+ lookup_rows_without_hash_context 
+----------------------------------
+                                0
+(1 row)
+
+                            set_config                            
+------------------------------------------------------------------
+ cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+(1 row)
+
+                  id                  |              tenant_id               | key_prefix 
+--------------------------------------+--------------------------------------+------------
+ 11dbbe77-cfc7-4bed-841a-ee65f4240a76 | 44444444-4444-4444-4444-444444444444 | test-pref
+(1 row)
+
 ROLLBACK

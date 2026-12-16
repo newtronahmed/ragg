@@ -33,8 +33,18 @@
   - parent BM25 index; rolled-back child partition creation auto-attached BM25 + btree child indexes
   - no default partition / 0 child partitions at rest
 
+## PR #2 review follow-up (2026-12-16)
+
+| Severity | Location | Finding | Action |
+| --- | --- | --- | --- |
+| Suggestion (integrity) | migration/models | Single-column cross-tenant FKs (`document_attempts.document_id`, `document_chunks.document_id`, `audit_events.actor_key_id`) bypass RLS during FK checks | Added `UNIQUE (tenant_id, id)` on `documents` and `api_keys`; switched to composite tenant-scoped FKs; model metadata tests updated; cross-tenant insert rejected in catalog transcript |
+| Suggestion (auth) | Task 15 spec + migration | Auth lookup against RLS-protected `api_keys` has no tenant context pre-auth | Added `api_key_auth_lookup` RLS policy keyed by transaction-local `app.lookup_key_hash`; Task 15 acceptance updated; catalog verifies unset context returns 0 rows and matching hash returns key metadata row |
+| Suggestion (partitions) | Task 12/20 spec | Future child partition RLS not inherited automatically | Task 12 acceptance requires provisioning to enable/force identical RLS policy on child and no direct rag_app child grants; Task 20 asserts it |
+
+Verification: fresh `alembic downgrade base` → `upgrade head` twice → `alembic current` = `0001_foundation (head)`; `./scripts/check.sh` ruff/mypy OK and 35 unit tests passed; updated catalog transcript.
+
 ## Follow-ups
 
-- FastAPI/CLI/provisioning integration tests arrive Tasks 12-23.
+- FastAPI CLI/provisioning integration tests arrive Tasks 12-23.
 - Re-review after fixes is recorded separately if requested.
 - Human/CODEOWNER review remains required for migration/RLS changes.

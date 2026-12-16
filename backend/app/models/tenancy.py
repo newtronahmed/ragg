@@ -9,6 +9,7 @@ from typing import Any
 from sqlalchemy import (
     DateTime,
     ForeignKey,
+    ForeignKeyConstraint,
     Index,
     String,
     Text,
@@ -43,6 +44,7 @@ class ApiKey(Base):
     __tablename__ = "api_keys"
     __table_args__ = (
         UniqueConstraint("key_hash", name="uq_api_keys_key_hash"),
+        UniqueConstraint("tenant_id", "id", name="uq_api_keys_tenant_id_id"),
         Index("idx_api_keys_tenant", "tenant_id"),
     )
 
@@ -70,6 +72,12 @@ class ApiKey(Base):
 class AuditEvent(Base):
     __tablename__ = "audit_events"
     __table_args__ = (
+        ForeignKeyConstraint(
+            ["tenant_id", "actor_key_id"],
+            ["api_keys.tenant_id", "api_keys.id"],
+            ondelete="RESTRICT",
+            name="fk_audit_events_actor_key_id_api_keys",
+        ),
         Index("idx_audit_events_tenant_created", "tenant_id", "created_at"),
         Index("idx_audit_events_actor_key", "actor_key_id"),
     )
@@ -84,12 +92,8 @@ class AuditEvent(Base):
         ForeignKey("tenants.id", ondelete="RESTRICT"),
         nullable=False,
     )
-    # Audit rows outlive keys/tenants; RESTRICT prevents cascade mutations.
-    actor_key_id: Mapped[uuid.UUID | None] = mapped_column(
-        PGUUID(as_uuid=True),
-        ForeignKey("api_keys.id", ondelete="RESTRICT"),
-        nullable=True,
-    )
+    # Audit rows outlive keys/tenants; composite tenant FK prevents cross-tenant links.
+    actor_key_id: Mapped[uuid.UUID | None] = mapped_column(PGUUID(as_uuid=True), nullable=True)
     action: Mapped[str] = mapped_column(String(128), nullable=False)
     target_type: Mapped[str] = mapped_column(String(64), nullable=False)
     target_id: Mapped[str] = mapped_column(String(128), nullable=False)

@@ -42,6 +42,7 @@ CREATE_TABLES = [
         last_used_at TIMESTAMPTZ,
         created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
         CONSTRAINT uq_api_keys_key_hash UNIQUE (key_hash),
+        CONSTRAINT uq_api_keys_tenant_id_id UNIQUE (tenant_id, id),
         CONSTRAINT fk_api_keys_tenant_id_tenants
             FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE CASCADE
     )
@@ -59,7 +60,8 @@ CREATE_TABLES = [
         CONSTRAINT fk_audit_events_tenant_id_tenants
             FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE RESTRICT,
         CONSTRAINT fk_audit_events_actor_key_id_api_keys
-            FOREIGN KEY (actor_key_id) REFERENCES public.api_keys(id) ON DELETE RESTRICT
+            FOREIGN KEY (tenant_id, actor_key_id)
+            REFERENCES public.api_keys(tenant_id, id) ON DELETE RESTRICT
     )
     """,
     """
@@ -76,6 +78,7 @@ CREATE_TABLES = [
         created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
         CONSTRAINT uq_documents_tenant_content_sha256 UNIQUE (tenant_id, content_sha256),
+        CONSTRAINT uq_documents_tenant_id_id UNIQUE (tenant_id, id),
         CONSTRAINT ck_documents_status CHECK (
             status IN ('pending', 'processing', 'indexed', 'failed', 'deleting')
         ),
@@ -97,8 +100,9 @@ CREATE_TABLES = [
         ),
         CONSTRAINT fk_document_attempts_tenant_id_tenants
             FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE CASCADE,
-        CONSTRAINT fk_document_attempts_document_id_documents
-            FOREIGN KEY (document_id) REFERENCES public.documents(id) ON DELETE CASCADE
+        CONSTRAINT fk_document_attempts_document_tenant
+            FOREIGN KEY (tenant_id, document_id)
+            REFERENCES public.documents(tenant_id, id) ON DELETE CASCADE
     )
     """,
     """
@@ -120,8 +124,9 @@ CREATE_TABLES = [
         ),
         CONSTRAINT fk_document_chunks_tenant_id_tenants
             FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE CASCADE,
-        CONSTRAINT fk_document_chunks_document_id_documents
-            FOREIGN KEY (document_id) REFERENCES public.documents(id) ON DELETE CASCADE
+        CONSTRAINT fk_document_chunks_document_tenant
+            FOREIGN KEY (tenant_id, document_id)
+            REFERENCES public.documents(tenant_id, id) ON DELETE CASCADE
     ) PARTITION BY LIST (tenant_id)
     """,
     """
@@ -233,6 +238,13 @@ def upgrade() -> None:
         column = "id" if table == "tenants" else "tenant_id"
         for statement in _tenant_policy_sql(table, column):
             op.execute(statement)
+
+    # Pre-authentication API-key lookup: the caller has only the computed
+    # key_hash in a transaction-local setting; exact hash match only.
+    op.execute(
+        "CREATE POLICY api_key_auth_lookup ON public.api_keys FOR SELECT "
+        "USING (key_hash = NULLIF(current_setting('app.lookup_key_hash', true), ''))"
+    )
 
     for statement in CREATE_AUDIT_TRIGGERS:
         op.execute(statement)

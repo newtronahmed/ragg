@@ -63,7 +63,9 @@ Full verbatim psql transcript (queries + output) is committed at
   tables.
 - 7 `tenant_isolation` policies using
   `NULLIF(current_setting('app.tenant_id', true), '')::uuid` (tenants uses
-  `id`, others `tenant_id`); full SQL definitions are in the transcript.
+  `id`, others `tenant_id`), plus `api_key_auth_lookup` SELECT policy on
+  `api_keys` using `app.lookup_key_hash`; full SQL definitions are in the
+  transcript.
 - Audit triggers: `trg_audit_events_no_update_delete` (BEFORE DELETE OR UPDATE
   FOR EACH ROW) and `trg_audit_events_no_truncate` (BEFORE TRUNCATE FOR EACH
   STATEMENT); function `prevent_audit_events_mutation` owned by `rag_migrator`.
@@ -78,8 +80,19 @@ Full verbatim psql transcript (queries + output) is committed at
 - `rag_app` column privileges on `api_keys`: SELECT all tested columns; UPDATE
   only `last_used_at = true`, while `key_hash`, `key_prefix`, `revoked_at`,
   `tenant_id` UPDATE = false.
-- Audit FKs: `fk_audit_events_actor_key_id_api_keys` and
-  `fk_audit_events_tenant_id_tenants` both `ON DELETE RESTRICT`.
+- Audit FKs: `fk_audit_events_actor_key_id_api_keys` composite
+  `(tenant_id, actor_key_id) -> api_keys(tenant_id, id)` and
+  `fk_audit_events_tenant_id_tenants`, both `ON DELETE RESTRICT`;
+  `uq_api_keys_tenant_id_id` and `uq_documents_tenant_id_id` support composite
+  tenant-scoped document/key FKs.
+- Composite document FKs: `fk_document_attempts_document_tenant` and
+  `fk_document_chunks_document_tenant` both
+  `FOREIGN KEY (tenant_id, document_id) REFERENCES documents(tenant_id, id)`;
+  cross-tenant insert test failed with
+  `violates foreign key constraint "fk_document_attempts_document_tenant"`.
+- Auth lookup policy: 8th policy `api_key_auth_lookup` on `api_keys` for SELECT
+  using exact transaction-local `app.lookup_key_hash`; verified unset context
+  returns 0 rows and matching hash returns the key metadata row.
 - Rolled-back transaction as `rag_migrator`: creating
   `document_chunks_partition_test PARTITION OF document_chunks` automatically
   created child BM25 index `document_chunks_partition_test_id_content_idx` and

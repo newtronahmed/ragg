@@ -32,6 +32,11 @@ def test_document_and_attempt_constraints() -> None:
         and [column.name for column in constraint.columns] == ["tenant_id", "content_sha256"]
         for constraint in unique_constraints
     )
+    assert any(
+        constraint.name == "uq_documents_tenant_id_id"
+        and [column.name for column in constraint.columns] == ["tenant_id", "id"]
+        for constraint in unique_constraints
+    )
     assert "idx_documents_tenant_status" in {index.name for index in documents.indexes}
 
     attempts = tables["document_attempts"]
@@ -41,8 +46,20 @@ def test_document_and_attempt_constraints() -> None:
     assert "idx_document_attempts_tenant_document" in {index.name for index in attempts.indexes}
     assert {fk.target_fullname for fk in attempts.foreign_keys} == {
         "tenants.id",
+        "documents.tenant_id",
         "documents.id",
     }
+    attempt_doc_fk = next(
+        constraint
+        for constraint in attempts.constraints
+        if getattr(constraint, "name", None) == "fk_document_attempts_document_tenant"
+    )
+    assert [column.name for column in attempt_doc_fk.columns] == ["tenant_id", "document_id"]
+    assert {element.target_fullname for element in attempt_doc_fk.elements} == {
+        "documents.tenant_id",
+        "documents.id",
+    }
+    assert attempt_doc_fk.ondelete == "CASCADE"
 
 
 def test_document_chunks_partitioning_and_columns() -> None:
@@ -59,8 +76,20 @@ def test_document_chunks_partitioning_and_columns() -> None:
     assert not chunks.c.embedding.nullable
     assert {fk.target_fullname for fk in chunks.foreign_keys} == {
         "tenants.id",
+        "documents.tenant_id",
         "documents.id",
     }
+    chunk_doc_fk = next(
+        constraint
+        for constraint in chunks.constraints
+        if getattr(constraint, "name", None) == "fk_document_chunks_document_tenant"
+    )
+    assert [column.name for column in chunk_doc_fk.columns] == ["tenant_id", "document_id"]
+    assert {element.target_fullname for element in chunk_doc_fk.elements} == {
+        "documents.tenant_id",
+        "documents.id",
+    }
+    assert chunk_doc_fk.ondelete == "CASCADE"
     assert "idx_document_chunks_tenant_document" in {index.name for index in chunks.indexes}
 
 

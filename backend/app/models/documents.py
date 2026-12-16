@@ -35,6 +35,7 @@ class Document(Base):
     __tablename__ = "documents"
     __table_args__ = (
         UniqueConstraint("tenant_id", "content_sha256", name="uq_documents_tenant_content_sha256"),
+        UniqueConstraint("tenant_id", "id", name="uq_documents_tenant_id_id"),
         CheckConstraint(
             "status IN ('pending', 'processing', 'indexed', 'failed', 'deleting')",
             name="status",
@@ -78,6 +79,12 @@ class DocumentAttempt(Base):
             "status IN ('pending', 'processing', 'failed', 'succeeded')",
             name="status",
         ),
+        ForeignKeyConstraint(
+            ["tenant_id", "document_id"],
+            ["documents.tenant_id", "documents.id"],
+            ondelete="CASCADE",
+            name="fk_document_attempts_document_tenant",
+        ),
         Index("idx_document_attempts_tenant_document", "tenant_id", "document_id"),
     )
 
@@ -91,11 +98,7 @@ class DocumentAttempt(Base):
         ForeignKey("tenants.id", ondelete="CASCADE"),
         nullable=False,
     )
-    document_id: Mapped[uuid.UUID] = mapped_column(
-        PGUUID(as_uuid=True),
-        ForeignKey("documents.id", ondelete="CASCADE"),
-        nullable=False,
-    )
+    document_id: Mapped[uuid.UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False)
     status: Mapped[str] = mapped_column(
         String(32), nullable=False, server_default=text("'pending'")
     )
@@ -115,6 +118,12 @@ class DocumentChunk(Base):
     __table_args__ = (
         PrimaryKeyConstraint("tenant_id", "id", name="pk_document_chunks"),
         CheckConstraint("page_number IS NULL OR page_number > 0", name="page_number_positive"),
+        ForeignKeyConstraint(
+            ["tenant_id", "document_id"],
+            ["documents.tenant_id", "documents.id"],
+            ondelete="CASCADE",
+            name="fk_document_chunks_document_tenant",
+        ),
         Index("idx_document_chunks_tenant_document", "tenant_id", "document_id"),
         {"postgresql_partition_by": "LIST (tenant_id)"},
     )
@@ -129,11 +138,7 @@ class DocumentChunk(Base):
         ForeignKey("tenants.id", ondelete="CASCADE"),
         nullable=False,
     )
-    document_id: Mapped[uuid.UUID] = mapped_column(
-        PGUUID(as_uuid=True),
-        ForeignKey("documents.id", ondelete="CASCADE"),
-        nullable=False,
-    )
+    document_id: Mapped[uuid.UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False)
     document_name: Mapped[str] = mapped_column(String(255), nullable=False)
     page_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
     locator: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
