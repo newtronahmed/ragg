@@ -371,6 +371,8 @@ behavior.
 - Provisioning creates partition, HNSW index, tenant row, API key, audit event
   and results in the parent BM25 declaration's auto-attached child BM25 index;
   second provision is a no-op; an induced failure rolls back all changes.
+- Child partition has RLS enabled + forced and the same tenant_isolation policy
+  applied in provisioning; no direct grants to rag_app on child partition.
 - Does not attempt a second child BM25 index (which errors in 0.24.1).
 - Deprovision drops partition and revokes keys; writes audit.
 - Keys are never stored plaintext in DB/audit.
@@ -448,15 +450,22 @@ stdout only.
 
 **Description:** Implement API-key hashing (SHA-256), prefix generation,
 constant-time verify, and `AuthPrincipal` resolver interface with API-key
-implementation and revoked/missing key handling.
+implementation and revoked/missing key handling. Auth lookup must work before
+`app.tenant_id` is known: use the `api_key_auth_lookup` RLS policy with a
+transaction-local `app.lookup_key_hash` setting (set from the computed hash in
+the auth transaction) and select only matching active key metadata; never grant
+broad api_keys access or use a superuser or BYPASSRLS role.
 
 **Acceptance criteria:**
 - Hash deterministic; prefix non-secret; verify uses constant-time comparison;
-  resolver queries active key by hash and returns tenant_id/key_id/prefix or
-  raises 401-equivalent for missing/malformed/revoked keys.
-- Interface typed for future JWT replacement; no tenant id accepted from caller
-  body.
-- Unit tests cover valid, wrong, revoked, malformed, missing.
+  auth resolver transaction sets `app.lookup_key_hash` locally, queries
+  api_keys via the auth lookup policy, returns tenant_id/key_id/prefix or raises
+  401-equivalent for missing/malformed/revoked keys; no tenant id accepted from
+  caller body.
+- The auth query returns no row when lookup hash context is unset or incorrect.
+- Interface typed for future JWT replacement.
+- Unit tests cover valid, wrong, revoked, malformed, missing and unset lookup
+  context; integration Task 22 tests real `/me` lookup.
 
 **Verification:**
 - `uv --directory backend run pytest tests/unit/test_auth_resolver.py -q`
@@ -595,7 +604,8 @@ index creation, direct partition denial, and unprovisioned insert failure.
 - Induced failure inside provisioning rolls back all changes.
 - Deprovision drops partition/revokes keys/writes audit.
 - Insert into `document_chunks` for unprovisioned tenant fails loudly.
-- Direct reads from child partition as `rag_app` denied.
+- Direct reads from child partition as `rag_app` denied; child partition has RLS
+  enabled + forced with the tenant_isolation policy.
 
 **Verification:**
 - `./scripts/integration-tests.sh --slice foundation --test provisioning`
@@ -646,6 +656,9 @@ pooled connection reuse.
   unsafe role/missing partition; `/metrics` expected series present bounded
   labels only.
 - Production config rejects `EVAL_LOG_QUERIES=true` in startup test.
+- `rag_app` can UPDATE only `api_keys.last_used_at` (column-level), not
+  `key_hash`, `revoked_at`, `tenant_id`, or `key_prefix` (assert via
+  `has_column_privilege`).
 
 **Verification:**
 - `./scripts/integration-tests.sh --slice foundation --test audit-api`
@@ -724,7 +737,10 @@ Docker available, and write foundation runbooks/README updates.
   `scripts/integration-tests.sh --slice foundation`; uploads raw logs as
   artifacts; doesn't use production secrets.
 - `docs/runbooks/bootstrap.md`, `provisioning.md`, `recovery.md` document exact
-  commands from specs, role separation, backup/restore stub status; no secrets.
+  commands from specs, role separation, backup/restore stub status, and that
+  tenant row deletion fails intentionally while audit rows exist because
+  audit_events FKs are ON DELETE RESTRICT (deprovision drops partition/revokes
+  keys, never deletes audit history); no secrets.
 - `README.md` updated with local quickstart commands and links to specs.
 
 **Verification:**

@@ -1,0 +1,218 @@
+$ psql (as postgres) catalog verification — migration 0001_foundation
+--- alembic_version ---
+   version_num   
+-----------------
+ 0001_foundation
+(1 row)
+
+--- tables ---
+     tablename     
+-------------------
+ alembic_version
+ api_keys
+ audit_events
+ chunk_entities
+ document_attempts
+ document_chunks
+ documents
+ tenants
+(8 rows)
+
+--- RLS flags (tenant tables) ---
+      relname      | relkind | relrowsecurity | relforcerowsecurity | relispartition 
+-------------------+---------+----------------+---------------------+----------------
+ api_keys          | r       | t              | t                   | f
+ audit_events      | r       | t              | t                   | f
+ chunk_entities    | r       | t              | t                   | f
+ document_attempts | r       | t              | t                   | f
+ document_chunks   | p       | t              | t                   | f
+ documents         | r       | t              | t                   | f
+ tenants           | r       | t              | t                   | f
+(7 rows)
+
+--- policies ---
+     tablename     |     policyname      |  cmd   |                                           qual                                            |                                      with_check                                      
+-------------------+---------------------+--------+-------------------------------------------------------------------------------------------+--------------------------------------------------------------------------------------
+ api_keys          | api_key_auth_lookup | SELECT | ((key_hash)::text = NULLIF(current_setting('app.lookup_key_hash'::text, true), ''::text)) | 
+ api_keys          | tenant_isolation    | ALL    | (tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)      | (tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)
+ audit_events      | tenant_isolation    | ALL    | (tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)      | (tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)
+ chunk_entities    | tenant_isolation    | ALL    | (tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)      | (tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)
+ document_attempts | tenant_isolation    | ALL    | (tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)      | (tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)
+ document_chunks   | tenant_isolation    | ALL    | (tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)      | (tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)
+ documents         | tenant_isolation    | ALL    | (tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)      | (tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)
+ tenants           | tenant_isolation    | ALL    | (id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)             | (id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)
+(8 rows)
+
+--- audit triggers ---
+              tgname               |                                                                       pg_get_triggerdef                                                                       
+-----------------------------------+---------------------------------------------------------------------------------------------------------------------------------------------------------------
+ trg_audit_events_no_truncate      | CREATE TRIGGER trg_audit_events_no_truncate BEFORE TRUNCATE ON public.audit_events FOR EACH STATEMENT EXECUTE FUNCTION prevent_audit_events_mutation()
+ trg_audit_events_no_update_delete | CREATE TRIGGER trg_audit_events_no_update_delete BEFORE DELETE OR UPDATE ON public.audit_events FOR EACH ROW EXECUTE FUNCTION prevent_audit_events_mutation()
+(2 rows)
+
+--- document_chunks indexes ---
+              indexname              |                                                       indexdef                                                       
+-------------------------------------+----------------------------------------------------------------------------------------------------------------------
+ idx_document_chunks_bm25            | CREATE INDEX idx_document_chunks_bm25 ON ONLY public.document_chunks USING bm25 (id, content) WITH (key_field=id)
+ idx_document_chunks_tenant_document | CREATE INDEX idx_document_chunks_tenant_document ON ONLY public.document_chunks USING btree (tenant_id, document_id)
+ pk_document_chunks                  | CREATE UNIQUE INDEX pk_document_chunks ON ONLY public.document_chunks USING btree (tenant_id, id)
+(3 rows)
+
+--- default partition count ---
+ default_partitions 
+--------------------
+                  0
+(1 row)
+
+--- child partition count ---
+ child_partitions 
+------------------
+                0
+(1 row)
+
+--- rag_app table grants ---
+    table_name     | privilege_type 
+-------------------+----------------
+ api_keys          | SELECT
+ audit_events      | INSERT
+ audit_events      | SELECT
+ chunk_entities    | DELETE
+ chunk_entities    | INSERT
+ chunk_entities    | SELECT
+ chunk_entities    | UPDATE
+ document_attempts | DELETE
+ document_attempts | INSERT
+ document_attempts | SELECT
+ document_attempts | UPDATE
+ document_chunks   | DELETE
+ document_chunks   | INSERT
+ document_chunks   | SELECT
+ document_chunks   | UPDATE
+ documents         | DELETE
+ documents         | INSERT
+ documents         | SELECT
+ documents         | UPDATE
+ tenants           | SELECT
+(20 rows)
+
+--- rag_app api_keys column privileges ---
+ column_name  | can_select | can_update 
+--------------+------------+------------
+ key_hash     | t          | f
+ key_prefix   | t          | f
+ last_used_at | t          | t
+ revoked_at   | t          | f
+ tenant_id    | t          | f
+(5 rows)
+
+--- audit FKs ---
+                conname                |                                    pg_get_constraintdef                                     
+---------------------------------------+---------------------------------------------------------------------------------------------
+ fk_audit_events_actor_key_id_api_keys | FOREIGN KEY (tenant_id, actor_key_id) REFERENCES api_keys(tenant_id, id) ON DELETE RESTRICT
+ fk_audit_events_tenant_id_tenants     | FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE RESTRICT
+(2 rows)
+
+--- composite document FKs ---
+    table_name     |                conname                |                                    pg_get_constraintdef                                     
+-------------------+---------------------------------------+---------------------------------------------------------------------------------------------
+ audit_events      | fk_audit_events_actor_key_id_api_keys | FOREIGN KEY (tenant_id, actor_key_id) REFERENCES api_keys(tenant_id, id) ON DELETE RESTRICT
+ document_attempts | fk_document_attempts_document_tenant  | FOREIGN KEY (tenant_id, document_id) REFERENCES documents(tenant_id, id) ON DELETE CASCADE
+ document_chunks   | fk_document_chunks_document_tenant    | FOREIGN KEY (tenant_id, document_id) REFERENCES documents(tenant_id, id) ON DELETE CASCADE
+(3 rows)
+
+--- unique constraints on api_keys/documents ---
+ table_name |          conname          |  pg_get_constraintdef  
+------------+---------------------------+------------------------
+ api_keys   | uq_api_keys_tenant_id_id  | UNIQUE (tenant_id, id)
+ documents  | uq_documents_tenant_id_id | UNIQUE (tenant_id, id)
+(2 rows)
+
+
+$ psql (as rag_migrator) child partition auto-attach and rollback
+BEGIN
+CREATE TABLE
+                        indexname                         |                                                                      indexdef                                                                       
+----------------------------------------------------------+-----------------------------------------------------------------------------------------------------------------------------------------------------
+ document_chunks_partition_test_id_content_idx            | CREATE INDEX document_chunks_partition_test_id_content_idx ON public.document_chunks_partition_test USING bm25 (id, content) WITH (key_field=id)
+ document_chunks_partition_test_pkey                      | CREATE UNIQUE INDEX document_chunks_partition_test_pkey ON public.document_chunks_partition_test USING btree (tenant_id, id)
+ document_chunks_partition_test_tenant_id_document_id_idx | CREATE INDEX document_chunks_partition_test_tenant_id_document_id_idx ON public.document_chunks_partition_test USING btree (tenant_id, document_id)
+(3 rows)
+
+ROLLBACK
+ rolled_back_child 
+-------------------
+ 
+(1 row)
+
+
+$ psql (as rag_migrator) audit append-only, RLS, cross-tenant FK, auth lookup policy (expected errors shown)
+ current_user | rolsuper | rolbypassrls 
+--------------+----------+--------------
+ rag_migrator | f        | f
+(1 row)
+
+BEGIN
+              set_config              
+--------------------------------------
+ 22222222-2222-2222-2222-222222222222
+(1 row)
+
+INSERT 0 1
+INSERT 0 1
+ERROR:  audit_events is append-only
+ROLLBACK
+BEGIN
+ERROR:  new row violates row-level security policy for table "tenants"
+ROLLBACK
+BEGIN
+              set_config              
+--------------------------------------
+ aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa
+(1 row)
+
+INSERT 0 1
+INSERT 0 1
+              set_config              
+--------------------------------------
+ bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb
+(1 row)
+
+INSERT 0 1
+INSERT 0 1
+              set_config              
+--------------------------------------
+ aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa
+(1 row)
+
+ERROR:  insert or update on table "document_attempts" violates foreign key constraint "fk_document_attempts_document_tenant"
+DETAIL:  Key is not present in table "documents".
+ROLLBACK
+BEGIN
+              set_config              
+--------------------------------------
+ 44444444-4444-4444-4444-444444444444
+(1 row)
+
+INSERT 0 1
+INSERT 0 1
+ set_config 
+------------
+ 
+(1 row)
+
+ lookup_rows_without_hash_context 
+----------------------------------
+                                0
+(1 row)
+
+                            set_config                            
+------------------------------------------------------------------
+ cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+(1 row)
+
+                  id                  |              tenant_id               | key_prefix 
+--------------------------------------+--------------------------------------+------------
+ 11dbbe77-cfc7-4bed-841a-ee65f4240a76 | 44444444-4444-4444-4444-444444444444 | test-pref
+(1 row)
+
+ROLLBACK
