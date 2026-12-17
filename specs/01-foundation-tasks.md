@@ -34,7 +34,7 @@ unit tests, lint, and type checks run before any product code exists.
   `uv.lock`.
 - `backend/app/__init__.py` exists; placeholder test exists under
   `backend/tests/unit/` so pytest returns success.
-- `ruff format --check`, `ruff check`, `mypy backend/app`, and placeholder
+- `ruff format --check`, `ruff check`, `mypy app` (run from `backend/`), and placeholder
   pytest all pass.
 
 **Verification:**

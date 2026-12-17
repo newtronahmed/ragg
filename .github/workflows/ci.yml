@@ -16,7 +16,15 @@ jobs:
       - name: Sync dependencies
         run: uv --directory backend sync --frozen
       - name: Run backend checks
-        run: ./scripts/check.sh
+        run: |
+          set -o pipefail
+          ./scripts/check.sh 2>&1 | tee /tmp/backend-checks.log
+      - name: Upload backend checks log
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: backend-checks-log
+          path: /tmp/backend-checks.log
 
   compose:
     name: Compose config check
@@ -27,3 +35,23 @@ jobs:
         run: |
           cp .env.example .env
           docker compose config --quiet
+
+  integration:
+    name: Foundation integration gates
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.4.2
+      - name: Sync dependencies
+        run: uv --directory backend sync --frozen
+      - name: Run isolated pinned integration suite
+        run: |
+          set -o pipefail
+          ./scripts/integration-tests.sh --slice foundation 2>&1 | tee /tmp/integration-gates.log
+      - name: Upload integration gates log
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: integration-gates-log
+          path: /tmp/integration-gates.log

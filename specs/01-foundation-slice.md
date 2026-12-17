@@ -101,7 +101,7 @@ uv --directory backend run uvicorn app.main:app --host 0.0.0.0 --port 8000
 # Tests / gates for this slice
 uv --directory backend run ruff format --check .
 uv --directory backend run ruff check .
-uv --directory backend run mypy backend/app
+uv --directory backend run mypy app
 uv --directory backend run pytest tests/unit -q
 ./scripts/integration-tests.sh --slice foundation
 ```

@@ -13,6 +13,9 @@ Implementation of the revised PRD using spec-driven, evidence-based delivery.
 - Foundation tasks: `specs/01-foundation-tasks.md`
 - Review workflow: `docs/review-workflow.md`
 - Contribution and PR workflow: `CONTRIBUTING.md`
+- Bootstrap runbook: `docs/runbooks/bootstrap.md`
+- Provisioning/deprovisioning runbook: `docs/runbooks/provisioning.md`
+- Recovery/backup stub: `docs/runbooks/recovery.md`
 
 ## Local development commands
 
@@ -20,7 +23,7 @@ Copy `.env.example` to `.env` and set local-only credentials before running stac
 
 ```bash
 # Stack
-docker compose up --build -d
+docker compose up -d paradedb redis minio
 docker compose down -v
 
 # Database bootstrap and migrations
