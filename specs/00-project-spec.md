@@ -122,7 +122,7 @@ uv --directory backend run alembic upgrade head
 # Backend quality and tests
 uv --directory backend run ruff format --check .
 uv --directory backend run ruff check .
-uv --directory backend run mypy backend/app
+uv --directory backend run mypy app
 uv --directory backend run pytest tests/unit -q
 ./scripts/integration-tests.sh
 

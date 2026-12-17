@@ -126,7 +126,7 @@ Bottom-up rationale:
   answer/document content/API key/authorization fields), metrics label guard,
   and tenant context transaction-local behavior.
 - Verify: `uv --directory backend run pytest tests/unit -q` and
-  `mypy backend/app`, `ruff check`.
+  `uv --directory backend run mypy app`, `ruff check`.
 - Depends: T1 (conceptually T2 for env vars, can start once config contract is
   fixed). Scope: Medium.
 
