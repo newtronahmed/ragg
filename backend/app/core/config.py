@@ -1,10 +1,13 @@
 """Application configuration loaded from environment variables."""
 
+from pathlib import Path
 from typing import Any, Literal
 from urllib.parse import quote
 
 from pydantic import SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
 
 
 class Settings(BaseSettings):
@@ -34,6 +37,30 @@ class Settings(BaseSettings):
     minio_root_user: str
     minio_root_password: SecretStr
     minio_bucket: str = "documents"
+    minio_secure: bool = False
+
+    max_upload_bytes: int = 25 * 1024 * 1024
+    min_extractable_text_chars: int = 20
+    chunk_target_tokens: int = 400
+    chunk_overlap_ratio: float = 0.15
+    embedding_max_tokens: int = 512
+
+    bge_model_id: str = "BAAI/bge-small-en-v1.5"
+    bge_model_revision: str = "main"
+    gliner_model_id: str = "urchade/gliner_multi-v2.1"
+    gliner_model_revision: str = "main"
+    model_cache_dir: Path = Path("backend/.cache/models")
+
+    celery_broker_url: SecretStr | None = None
+    celery_visibility_timeout_seconds: int = 3600
+    worker_task_max_retries: int = 3
+    worker_task_retry_backoff_seconds: int = 30
+    worker_concurrency: int = 2
+    worker_onnx_threads: int = 1
+
+    delete_sweep_after_seconds: int = 300
+    delete_sweep_limit: int = 100
+    delete_sweep_interval_seconds: int = 60
 
     groq_api_key: SecretStr | None = None
 
@@ -44,13 +71,74 @@ class Settings(BaseSettings):
             raise ValueError("ENV must be a string")
         return value.strip().lower()
 
-    @field_validator("groq_api_key", mode="before")
+    @field_validator("groq_api_key", "celery_broker_url", mode="before")
     @classmethod
-    def normalize_optional_groq_key(cls, value: Any) -> Any:
+    def normalize_optional_secret(cls, value: Any) -> Any:
         if value is None:
             return None
         if isinstance(value, str) and not value.strip():
             return None
+        return value
+
+    @field_validator(
+        "bge_model_id",
+        "bge_model_revision",
+        "gliner_model_id",
+        "gliner_model_revision",
+    )
+    @classmethod
+    def validate_non_empty_model_identifier(cls, value: str) -> str:
+        normalized = value.strip()
+        if not normalized:
+            raise ValueError("model identifier/revision must not be blank")
+        return normalized
+
+    @field_validator(
+        "max_upload_bytes",
+        "min_extractable_text_chars",
+        "chunk_target_tokens",
+        "embedding_max_tokens",
+        "celery_visibility_timeout_seconds",
+        "worker_task_retry_backoff_seconds",
+        "worker_concurrency",
+        "worker_onnx_threads",
+        "delete_sweep_after_seconds",
+        "delete_sweep_limit",
+        "delete_sweep_interval_seconds",
+    )
+    @classmethod
+    def validate_positive_limits(cls, value: int) -> int:
+        if value <= 0:
+            raise ValueError("limit must be greater than zero")
+        return value
+
+    @field_validator("worker_task_max_retries")
+    @classmethod
+    def validate_max_retries(cls, value: int) -> int:
+        if value < 0:
+            raise ValueError("worker_task_max_retries must be non-negative")
+        return value
+
+    @field_validator("embedding_max_tokens")
+    @classmethod
+    def validate_embedding_token_limit(cls, value: int) -> int:
+        if value > 512:
+            raise ValueError("embedding_max_tokens must not exceed 512")
+        return value
+
+    @field_validator("model_cache_dir")
+    @classmethod
+    def resolve_model_cache_dir(cls, value: Path) -> Path:
+        """Resolve relative cache paths against the repository root, not cwd."""
+        if not value.is_absolute():
+            return (REPO_ROOT / value).resolve()
+        return value
+
+    @field_validator("chunk_overlap_ratio")
+    @classmethod
+    def validate_overlap_ratio(cls, value: float) -> float:
+        if not 0.0 <= value < 1.0:
+            raise ValueError("chunk_overlap_ratio must be >= 0 and < 1")
         return value
 
     @field_validator("eval_log_queries", mode="before")
@@ -71,6 +159,8 @@ class Settings(BaseSettings):
     def reject_unsafe_production_config(self) -> "Settings":
         if self.env == "production" and self.eval_log_queries:
             raise ValueError("EVAL_LOG_QUERIES must be false when ENV=production")
+        if self.chunk_target_tokens > self.embedding_max_tokens:
+            raise ValueError("CHUNK_TARGET_TOKENS must not exceed EMBEDDING_MAX_TOKENS")
         return self
 
     @property
@@ -80,9 +170,25 @@ class Settings(BaseSettings):
         Userinfo uses RFC 3986 percent-encoding (`quote`, not `quote_plus`):
         spaces become %20, never literal '+' (asyncpg does not decode '+').
         """
+        return self._database_url("postgresql+asyncpg")
+
+    @property
+    def sync_database_url(self) -> str:
+        """Synchronous SQLAlchemy URL for worker processes (psycopg)."""
+        return self._database_url("postgresql+psycopg")
+
+    def _database_url(self, driver: str) -> str:
         user = quote(self.rag_app_db_user, safe="")
         password = quote(self.rag_app_db_password.get_secret_value(), safe="")
         return (
-            f"postgresql+asyncpg://{user}:{password}@"
+            f"{driver}://{user}:{password}@"
             f"{self.postgres_host}:{self.postgres_port}/{self.postgres_db}"
         )
+
+    @property
+    def broker_url(self) -> str:
+        """Celery broker URL, explicit override or derived from Redis settings."""
+        if self.celery_broker_url:
+            return self.celery_broker_url.get_secret_value()
+        password = quote(self.redis_password.get_secret_value(), safe="")
+        return f"redis://:{password}@{self.redis_host}:{self.redis_port}/0"
