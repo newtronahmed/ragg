@@ -26,6 +26,11 @@
 - `.github/workflows/ci.yml`: PyYAML parse OK; jobs backend/compose/integration; backend `./scripts/check.sh` + artifact log; integration `./scripts/integration-tests.sh --slice foundation` + artifact log; no production secrets referenced.
 - Runbooks `bootstrap.md`, `provisioning.md`, `recovery.md` link exact commands/role boundaries/deprovision retention/audit RESTRICT/backup stub; README updated links and quickstart.
 
+## PR #6 review note (2026-12-17)
+
+- Replaced GNU-sed-only `/I` sanitizer with Python regex sanitizer in `scripts/run-gates.sh` so log redaction works identically on macOS BSD and Linux GNU environments.
+- Re-ran `./scripts/run-gates.sh --slice foundation` after fix; evidence updated with new commit hash; no secrets in excerpts.
+
 ## Follow-ups
 
 - Backup automation remains operations-owned stub for production readiness (documented).

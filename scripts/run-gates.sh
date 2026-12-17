@@ -62,11 +62,26 @@ if [[ -z "$PINNED_IMAGES" ]]; then
 fi
 
 sanitize_log() {
-  sed -E \
-    -e "s#${ROOT_DIR}#<repo>#g" \
-    -e 's#(postgres(ql)?(\+asyncpg)?://[^:/@]+:)[^@]+@#\1[REDACTED]@#g' \
-    -e 's/((PASSWORD|SECRET|API_KEY|TOKEN)=)[^[:space:]]+/\1[REDACTED]/Ig' \
-    "$1"
+  python3 - "$ROOT_DIR" "$1" <<'PY'
+import re
+import sys
+
+root, path = sys.argv[1], sys.argv[2]
+text = open(path, encoding="utf-8", errors="replace").read()
+text = text.replace(root, "<repo>")
+text = re.sub(
+    r"(postgres(?:ql)?(?:\+asyncpg)?://[^:/@]+:)[^@]+@",
+    r"\1[REDACTED]@",
+    text,
+)
+text = re.sub(
+    r"((?:PASSWORD|SECRET|API_KEY|TOKEN)=)[^\s]+",
+    r"\1[REDACTED]",
+    text,
+    flags=re.IGNORECASE,
+)
+sys.stdout.write(text)
+PY
 }
 
 run_gate() {
