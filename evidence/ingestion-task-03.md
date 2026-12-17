@@ -14,16 +14,16 @@
   module `_to_thread = asyncio.to_thread`.
 - `backend/app/storage/bootstrap.py`: runnable
   `python -m app.storage.bootstrap` entry point with safe error handling.
-- `backend/tests/unit/test_storage_s3.py`: 16 fake-client unit tests covering
-  private creation/idempotency/race, key validation, roundtrips, missing
-  semantics, error sanitization/classification, async thread delegation,
-  bootstrap CLI success/failure/help.
+- `backend/tests/unit/test_storage_s3.py`: 17 fake-client unit tests covering
+  private creation/idempotency/race, key validation, blank-key fail-fast
+  guards, roundtrips, missing semantics, error sanitization/classification,
+  async thread delegation, bootstrap CLI success/failure/help.
 
 ## Verification
 
 ```text
 $ uv --directory backend run pytest tests/unit/test_storage_s3.py -q
-16 passed
+17 passed
 
 $ uv --directory backend run python -m app.storage.bootstrap --help
 usage: python -m app.storage.bootstrap [-h]
@@ -34,9 +34,16 @@ $ ./scripts/check.sh
 52 files already formatted
 All checks passed!
 Success: no issues found in 26 source files
-92 passed, 1 warning in 2.54s
+93 passed, 1 warning in 0.89s
 exit 0
 ```
+
+## PR #10 review notes applied
+
+- Blank keys are rejected locally with `ValueError` before calling boto3 in all
+  storage methods (tested across put bytes/file-obj/get/delete/exists; fake
+  client receives zero calls).
+- `put_fileobj` documents seekable-body requirement for retried PUTs.
 
 - No credentials, document content, or raw exception messages appear in error
   text or bootstrap output; tests assert secret markers are absent.

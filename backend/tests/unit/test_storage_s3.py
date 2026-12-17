@@ -375,6 +375,25 @@ def test_storage_configuration_rejects_blank_bucket(monkeypatch: pytest.MonkeyPa
         S3Storage(settings, client=FakeS3Client())
 
 
+def test_adapter_operations_reject_blank_keys_before_calling_client(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client = FakeS3Client()
+    storage = make_storage(make_settings(monkeypatch), client)
+    for blank in ("", "   ", "\t"):
+        with pytest.raises(ValueError):
+            storage.put_bytes(blank, b"data")
+        with pytest.raises(ValueError):
+            storage.put_fileobj(blank, io.BytesIO(b"data"))
+        with pytest.raises(ValueError):
+            storage.get_bytes(blank)
+        with pytest.raises(ValueError):
+            storage.delete_object(blank)
+        with pytest.raises(ValueError):
+            storage.object_exists(blank)
+    assert client.calls == []
+
+
 async def test_async_wrapper_delegates_through_to_thread(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

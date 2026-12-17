@@ -39,12 +39,22 @@
 
 ## Verification evidence
 
-- `uv --directory backend run pytest tests/unit/test_storage_s3.py -q` -> 16
-  tests passed.
+- `uv --directory backend run pytest tests/unit/test_storage_s3.py -q` -> 17
+  tests passed (16 initial + blank-key fail-fast test after PR #10 review).
 - `uv --directory backend run python -m app.storage.bootstrap --help` -> exit 0.
-- `./scripts/check.sh` -> ruff format/check clean, mypy 26 files OK, **92 unit
-  tests passed**.
+- `./scripts/check.sh` -> ruff format/check clean, mypy 26 files OK, **93 unit
+  tests passed** (after PR #10 review notes).
 - Evidence summary: `evidence/ingestion-task-03.md`.
+
+## PR #10 review notes (2026-12-17)
+
+- Added `_validate_key` fail-fast blank key guard to storage operations
+  (put bytes/file-obj, get, delete, exists) before any client call; unit test
+  covers blank keys across all operations with zero fake-client calls.
+- Documented `put_fileobj` seekable-body expectation because botocore retries
+  need to rewind file-like bodies; bounded uploads pass seekable temp files.
+- Re-ran `./scripts/check.sh`: ruff/mypy OK, **93 unit tests passed**;
+  `test_storage_s3.py` now has 17 tests.
 
 ## Follow-ups
 

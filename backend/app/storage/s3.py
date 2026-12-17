@@ -93,6 +93,12 @@ def document_object_key(
     return f"tenants/{tenant}/documents/{document}/original"
 
 
+def _validate_key(key: str) -> str:
+    if not isinstance(key, str) or not key.strip():
+        raise ValueError("object key must not be blank")
+    return key
+
+
 def _safe_error_code(exc: ClientError) -> str:
     raw = str(exc.response.get("Error", {}).get("Code", "UnknownError"))
     cleaned = SafeCodePattern.sub("_", raw).strip("_")
@@ -172,9 +178,11 @@ class S3Storage:
         self._put_object(key, data, content_type=content_type)
 
     def put_fileobj(self, key: str, fileobj: BinaryIO, *, content_type: str | None = None) -> None:
+        """Upload a file-like body; callers should pass a seekable object for retries."""
         self._put_object(key, fileobj, content_type=content_type)
 
     def _put_object(self, key: str, body: Any, *, content_type: str | None) -> None:
+        key = _validate_key(key)
         kwargs: dict[str, Any] = {"Bucket": self._bucket, "Key": key, "Body": body}
         if content_type:
             kwargs["ContentType"] = content_type
@@ -184,6 +192,7 @@ class S3Storage:
             raise _map_operation_error(exc, "put_object") from None
 
     def get_bytes(self, key: str) -> bytes:
+        key = _validate_key(key)
         try:
             response = self._client.get_object(Bucket=self._bucket, Key=key)
         except ClientError as exc:
@@ -213,6 +222,7 @@ class S3Storage:
         raise StorageOperationError("get_object failed (unexpected body type)")
 
     def delete_object(self, key: str) -> None:
+        key = _validate_key(key)
         try:
             self._client.delete_object(Bucket=self._bucket, Key=key)
         except ClientError as exc:
@@ -223,6 +233,7 @@ class S3Storage:
             raise _map_operation_error(exc, "delete_object") from None
 
     def object_exists(self, key: str) -> bool:
+        key = _validate_key(key)
         try:
             self._client.head_object(Bucket=self._bucket, Key=key)
         except ClientError as exc:
