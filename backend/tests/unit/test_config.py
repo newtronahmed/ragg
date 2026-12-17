@@ -44,9 +44,9 @@ def test_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
     assert settings.chunk_overlap_ratio == 0.15
     assert settings.embedding_max_tokens == 512
     assert settings.bge_model_id == "BAAI/bge-small-en-v1.5"
-    assert settings.bge_model_revision == "main"
-    assert settings.gliner_model_id == "urchade/gliner_multi-v2.1"
-    assert settings.gliner_model_revision == "main"
+    assert settings.bge_model_revision == "aa8f8b060edb00e03bfdd08813a2949946c8ba55"
+    assert settings.gliner_model_id == "onnx-community/gliner_small-v2.1"
+    assert settings.gliner_model_revision == "8142fb00740ccea973e64b1272949ff48653df5e"
     assert (
         settings.model_cache_dir
         == (Path(__file__).resolve().parents[3] / "backend/.cache/models").resolve()
