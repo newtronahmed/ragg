@@ -20,7 +20,7 @@
 
 ## Verification evidence
 
-- `./scripts/run-gates.sh --slice foundation` -> exit 0; generated `evidence/2026-12-17-foundation-gates.md` with timestamps, commit `1379ea6`, verified ParadeDB digest, all three pinned images, command/result table (Supply-chain pins PASS, Unit PASS, Integration PASS), sanitized output excerpts no secrets.
+- `./scripts/run-gates.sh --slice foundation` -> exit 0; generated `evidence/2026-12-17-foundation-gates.md` with timestamps, commit `bf53bce`, well-formed ParadeDB digest, all three pinned images, command/result table (Supply-chain pins PASS, Unit PASS, Integration PASS), sanitized output excerpts no secrets.
 - `./scripts/check.sh`: ruff/mypy OK, 70 unit tests passed.
 - `./scripts/integration-tests.sh --slice foundation`: 16 integration tests passed in gate run; transcript `evidence/foundation-tasks-18-23-transcript.txt`.
 - `.github/workflows/ci.yml`: PyYAML parse OK; jobs backend/compose/integration; backend `./scripts/check.sh` + artifact log; integration `./scripts/integration-tests.sh --slice foundation` + artifact log; no production secrets referenced.

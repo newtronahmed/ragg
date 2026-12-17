@@ -31,7 +31,7 @@ Integration | ./scripts/integration-tests.sh --slice foundation | 0 | 87 | PASS
 Overall: PASS
 ```
 
-- Generated committed evidence: `evidence/2026-12-17-foundation-gates.md`.
+- Generated committed evidence: `evidence/2026-12-17-foundation-gates.md` (recorded code-fix commit `bf53bce`; evidence file itself added in follow-up commit `f8ea354`).
 - `./scripts/check.sh`: ruff format/check OK, mypy 21 files OK, 70 unit tests passed.
 - `./scripts/integration-tests.sh --slice foundation`: 16 integration tests passed.
 - `.github/workflows/ci.yml` YAML parse OK (backend/compose/integration jobs).
