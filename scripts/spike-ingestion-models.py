@@ -106,6 +106,7 @@ def _bge_check(settings: Settings, offline: bool) -> dict[str, Any]:
         cache_dir=str(cache_dir),
         threads=settings.worker_onnx_threads,
         specific_model_path=snapshot_path,
+        local_files_only=offline,
     )
 
     tokenizer = text_embedding.model.tokenizer
@@ -292,6 +293,8 @@ def _cache_miss_checks(settings: Settings, bge_snapshot_path: str) -> dict[str, 
                 local_files_only=True,
             )
         except Exception as exc:  # noqa: BLE001 - expected loud failure
+            # Coupled to current onnxruntime internal exception name; update
+            # deliberately if onnxruntime is upgraded and the type changes.
             if type(exc).__name__ != "InvalidProtobuf":
                 raise AssertionError(
                     f"bge invalid-cache check raised unexpected type: {type(exc).__name__}"

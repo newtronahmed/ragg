@@ -137,4 +137,6 @@ Sanitized summary from the offline run:
   cache missing/invalid failure checks.
 - `./scripts/check.sh`: ruff format/check clean, mypy 23 files OK, 76 unit
   tests passed.
-- Review record: `docs/reviews/ingestion-task-02.md`.
+- Review record: `docs/reviews/ingestion-task-02.md` (PR #9 review note
+  applied: explicit `local_files_only=offline` on bge load; both online and
+  offline spike reruns exit 0; check.sh 76 unit tests pass).

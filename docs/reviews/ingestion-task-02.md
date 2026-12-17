@@ -53,6 +53,17 @@
   tests passed**.
 - `py_compile` script OK; `--help` output verified.
 
+## PR #9 review notes (2026-12-17)
+
+- Added explicit `local_files_only=offline` to the bge `TextEmbedding` load path
+  in `_bge_check` so programmatic offline runs keep the per-call guarantee even
+  after `huggingface_hub` import.
+- Added code comment noting the corrupt-bge `InvalidProtobuf` assertion is
+  coupled to the current onnxruntime internal exception name for future upgrade
+  review.
+- Re-ran spike online and `--offline`: both exit 0; `./scripts/check.sh` passes
+  (76 unit tests).
+
 ## Follow-ups
 
 - Task 07 wrapper must use `BGE_ONNX_REPO` + pinned revision +
