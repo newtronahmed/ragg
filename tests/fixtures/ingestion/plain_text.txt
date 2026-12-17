@@ -1,0 +1,7 @@
+PLAIN-MARKER ALPHA introduces the synthetic plain-text fixture.
+
+Summary paragraph one mentions ACME-PLAIN-001 and the value of 42 units.
+
+Second paragraph includes PLAIN-MARKER BETA and reference SKU-PLAIN-7.
+
+Final paragraph closes with PLAIN-MARKER GAMMA.

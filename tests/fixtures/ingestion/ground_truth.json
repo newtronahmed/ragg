@@ -1,0 +1,289 @@
+{
+  "description": "Synthetic prose ingestion fixtures; no production or copyrighted content.",
+  "fixtures": [
+    {
+      "expected_markers": [
+        "PLAIN-MARKER ALPHA",
+        "PLAIN-MARKER BETA",
+        "PLAIN-MARKER GAMMA",
+        "ACME-PLAIN-001",
+        "SKU-PLAIN-7"
+      ],
+      "expected_page_numbers": [],
+      "expected_paragraphs": [
+        {
+          "index": 1,
+          "markers": [],
+          "text": "PLAIN-MARKER ALPHA introduces the synthetic plain-text fixture."
+        },
+        {
+          "index": 2,
+          "markers": [],
+          "text": "Summary paragraph one mentions ACME-PLAIN-001 and the value of 42 units."
+        },
+        {
+          "index": 3,
+          "markers": [],
+          "text": "Second paragraph includes PLAIN-MARKER BETA and reference SKU-PLAIN-7."
+        },
+        {
+          "index": 4,
+          "markers": [],
+          "text": "Final paragraph closes with PLAIN-MARKER GAMMA."
+        }
+      ],
+      "expected_result": "success",
+      "failure_category": null,
+      "kind": "plain_text",
+      "locator_expectations": {
+        "locator_type": "paragraphs",
+        "page_number": null,
+        "paragraph_count": 4
+      },
+      "media_type": "text/plain",
+      "name": "plain_text.txt",
+      "sha256": "3ee65c56eb43845960da0e482906cccfa7e4dcc473fa6aadd72f0203609f29a6",
+      "size_bytes": 259
+    },
+    {
+      "embedding_window_tokens": 512,
+      "expected_markers": [
+        "LONG-MARKER-START",
+        "LONG-MARKER-END"
+      ],
+      "expected_min_chars": 5000,
+      "expected_page_numbers": [],
+      "expected_result": "success",
+      "failure_category": null,
+      "kind": "plain_text_long",
+      "locator_expectations": {
+        "locator_type": "paragraphs",
+        "page_number": null,
+        "paragraph_count": 1
+      },
+      "media_type": "text/plain",
+      "name": "long_prose.txt",
+      "note": "Synthetic text exceeds the 512-token bge window; embedding_text truncation verified with real tokenizer in later tasks.",
+      "sha256": "9a37dfd90617793d1c00d14344d1cd3c40126a2e3a5ead25f43623998ff31f89",
+      "size_bytes": 8435,
+      "truncation_expected": true
+    },
+    {
+      "expected_markers": [
+        "PDF-SINGLE-MARKER",
+        "PRD-1001",
+        "synthetic single-page document"
+      ],
+      "expected_page_numbers": [
+        1
+      ],
+      "expected_pages": [
+        {
+          "markers": [
+            "PDF-SINGLE-MARKER",
+            "PRD-1001",
+            "synthetic single-page document"
+          ],
+          "page_number": 1
+        }
+      ],
+      "expected_result": "success",
+      "failure_category": null,
+      "kind": "text_pdf_single_page",
+      "locator_expectations": {
+        "observed_pages_only": true,
+        "page_count": 1,
+        "page_number": 1
+      },
+      "media_type": "application/pdf",
+      "name": "text_single_page.pdf",
+      "sha256": "b6ff0cb39ea67faee4f82e28c834311d6878b348f6d276a30221f2cb4c6b28c6",
+      "size_bytes": 1472
+    },
+    {
+      "expected_markers": [
+        "PDF-PAGE-ONE-MARKER",
+        "Acme Synthetic Corp",
+        "Beta Fixture Ltd",
+        "PDF-PAGE-TWO-MARKER",
+        "March 14, 2026",
+        "PDF-PAGE-THREE-MARKER",
+        "SKU-PDF-303"
+      ],
+      "expected_page_numbers": [
+        1,
+        2,
+        3
+      ],
+      "expected_pages": [
+        {
+          "markers": [
+            "PDF-PAGE-ONE-MARKER",
+            "Acme Synthetic Corp",
+            "Beta Fixture Ltd"
+          ],
+          "page_number": 1
+        },
+        {
+          "markers": [
+            "PDF-PAGE-TWO-MARKER",
+            "March 14, 2026"
+          ],
+          "page_number": 2
+        },
+        {
+          "markers": [
+            "PDF-PAGE-THREE-MARKER",
+            "SKU-PDF-303"
+          ],
+          "page_number": 3
+        }
+      ],
+      "expected_result": "success",
+      "failure_category": null,
+      "kind": "text_pdf_multi_page",
+      "locator_expectations": {
+        "no_cross_page_chunks": true,
+        "observed_pages_only": true,
+        "page_count": 3
+      },
+      "media_type": "application/pdf",
+      "name": "text_multi_page.pdf",
+      "sha256": "440ea7466cabee7e904ac16bfc5966048f8d709b6cf29b9e0602092379350142",
+      "size_bytes": 2362
+    },
+    {
+      "expected_markers": [
+        "TABLE-MULTICOLUMN-MARKER",
+        "TABLE-LEFT-COL1",
+        "TABLE-RIGHT-COL2",
+        "ROW-A-LEFT",
+        "ROW-A-RIGHT",
+        "ROW-B-LEFT",
+        "ROW-B-RIGHT"
+      ],
+      "expected_page_numbers": [
+        1
+      ],
+      "expected_pages": [
+        {
+          "markers": [
+            "TABLE-MULTICOLUMN-MARKER",
+            "TABLE-LEFT-COL1",
+            "TABLE-RIGHT-COL2",
+            "ROW-A-LEFT",
+            "ROW-A-RIGHT",
+            "ROW-B-LEFT",
+            "ROW-B-RIGHT"
+          ],
+          "page_number": 1
+        }
+      ],
+      "expected_result": "success",
+      "failure_category": null,
+      "kind": "table_multicolumn_pdf",
+      "locator_expectations": {
+        "best_effort_text_only": true,
+        "observed_pages_only": true,
+        "page_count": 1,
+        "page_number": 1
+      },
+      "media_type": "application/pdf",
+      "name": "table_multicolumn.pdf",
+      "note": "Synthetic two-column/table-like text fixture; table structure extraction is deferred to a later milestone.",
+      "sha256": "1a9a79248de11cfeff4f34fe1f9f12b1eebbf0c63727380cb46fd19fc51806ee",
+      "size_bytes": 2616,
+      "table_extraction_deferred": true
+    },
+    {
+      "expected_markers": [
+        "DOCX-MARKER-TITLE",
+        "DOCX-MARKER-PARA-ONE",
+        "DOCX-MARKER-PARA-TWO",
+        "DOCX-MARKER-PARA-THREE",
+        "DOCX-MARKER-PARA-FOUR",
+        "SKU-DOCX-42"
+      ],
+      "expected_page_numbers": [],
+      "expected_paragraphs": [
+        {
+          "index": 1,
+          "markers": [],
+          "text": "DOCX-MARKER-TITLE synthetic fixture document."
+        },
+        {
+          "index": 2,
+          "markers": [],
+          "text": "DOCX-MARKER-PARA-ONE describes an agreement with Acme Synthetic Corp."
+        },
+        {
+          "index": 3,
+          "markers": [],
+          "text": "DOCX-MARKER-PARA-TWO states delivery on March 14, 2026."
+        },
+        {
+          "index": 4,
+          "markers": [],
+          "text": "DOCX-MARKER-PARA-THREE references SKU-DOCX-42."
+        },
+        {
+          "index": 5,
+          "markers": [],
+          "text": "DOCX-MARKER-PARA-FOUR closes the synthetic fixture."
+        }
+      ],
+      "expected_result": "success",
+      "failure_category": null,
+      "kind": "docx_prose",
+      "locator_expectations": {
+        "expected_range": {
+          "end": 5,
+          "start": 1
+        },
+        "locator_type": "paragraphs",
+        "page_number": null,
+        "paragraph_count": 5
+      },
+      "media_type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      "name": "docx_prose.docx",
+      "sha256": "e2f3597b0f903013470ea88390302c69902daf531da099a9fc82c0ef25390130",
+      "size_bytes": 36752
+    },
+    {
+      "expected_markers": [],
+      "expected_page_numbers": [],
+      "expected_result": "failure",
+      "failure_category": "no_extractable_text",
+      "kind": "image_only_pdf",
+      "locator_expectations": {
+        "no_text": true,
+        "page_count": 1,
+        "page_number": null
+      },
+      "media_type": "application/pdf",
+      "name": "image_only.pdf",
+      "note": "Single page containing only a synthetic raster image and no text layer; parser must fail with zero chunks.",
+      "sha256": "4260955558e7f53787bbfce4ef13df051f317a3757989054add0ca69be3963ce",
+      "size_bytes": 3563
+    },
+    {
+      "expected_markers": [],
+      "expected_page_numbers": [],
+      "expected_result": "failure",
+      "failure_category": "corrupt_pdf",
+      "kind": "corrupt_pdf",
+      "locator_expectations": {
+        "open_fails": true,
+        "page_number": null
+      },
+      "media_type": "application/pdf",
+      "name": "corrupt.pdf",
+      "note": "Truncated/invalid PDF bytes; parser must fail closed with zero chunks.",
+      "sha256": "da59e8f9efa694883cadab3827981fc8a360be7cda697d07d1cd6f870805c660",
+      "size_bytes": 67
+    }
+  ],
+  "generated_by": "scripts/generate-ingestion-fixtures.py",
+  "schema_version": 1,
+  "synthetic": true
+}
