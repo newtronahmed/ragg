@@ -51,7 +51,7 @@ class Settings(BaseSettings):
     gliner_model_revision: str = "main"
     model_cache_dir: Path = Path("backend/.cache/models")
 
-    celery_broker_url: str | None = None
+    celery_broker_url: SecretStr | None = None
     celery_visibility_timeout_seconds: int = 3600
     worker_task_max_retries: int = 3
     worker_task_retry_backoff_seconds: int = 30
@@ -159,6 +159,8 @@ class Settings(BaseSettings):
     def reject_unsafe_production_config(self) -> "Settings":
         if self.env == "production" and self.eval_log_queries:
             raise ValueError("EVAL_LOG_QUERIES must be false when ENV=production")
+        if self.chunk_target_tokens > self.embedding_max_tokens:
+            raise ValueError("CHUNK_TARGET_TOKENS must not exceed EMBEDDING_MAX_TOKENS")
         return self
 
     @property
@@ -187,6 +189,6 @@ class Settings(BaseSettings):
     def broker_url(self) -> str:
         """Celery broker URL, explicit override or derived from Redis settings."""
         if self.celery_broker_url:
-            return self.celery_broker_url
+            return self.celery_broker_url.get_secret_value()
         password = quote(self.redis_password.get_secret_value(), safe="")
         return f"redis://:{password}@{self.redis_host}:{self.redis_port}/0"

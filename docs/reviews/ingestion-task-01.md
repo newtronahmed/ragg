@@ -32,12 +32,22 @@
 | `WORKER_CONCURRENCY=2` not annotated as measured starting point | Added `.env.example` comment referencing DECISIONS §14 |
 | PyMuPDF 2.x pulls heavier transitive packages | Noted for Task 02/05 compatibility check; no contract violation, dependency set unchanged |
 
+## PR #8 review suggestions (2026-12-17)
+
+- Changed `celery_broker_url` to `SecretStr | None = None` so override credentials are
+  not exposed in settings repr/logging; `broker_url` unwraps only internally;
+  tests assert secret hidden from repr.
+- Added cross-field `model_validator` rejecting
+  `CHUNK_TARGET_TOKENS > EMBEDDING_MAX_TOKENS`; unit test covers rejection and
+  equality boundary.
+- Re-ran `./scripts/check.sh`: ruff/mypy OK, **76 unit tests passed**.
+
 ## Verification evidence
 
 - `uv --directory backend sync --frozen` -> exit 0 (93 packages checked).
 - Imports of all added packages succeeded under Python 3.12.
 - `./scripts/check.sh` -> ruff format/check clean, mypy 21 files OK,
-  **75 unit tests passed**.
+  **76 unit tests passed** (after PR review suggestions).
 - Evidence summary: `evidence/ingestion-task-01.md`.
 
 ## Follow-ups

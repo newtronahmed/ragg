@@ -81,6 +81,9 @@ def test_broker_url_derived_and_override(monkeypatch: pytest.MonkeyPatch) -> Non
         monkeypatch, CELERY_BROKER_URL="redis://:other%2Fsecret@redis.example:6380/1"
     )
     assert overridden.broker_url == "redis://:other%2Fsecret@redis.example:6380/1"
+    assert overridden.celery_broker_url is not None
+    assert "other%2Fsecret" not in repr(overridden.celery_broker_url)
+    assert "other%2Fsecret" not in repr(overridden)
 
     blank = make_settings(monkeypatch, CELERY_BROKER_URL="   ")
     assert blank.celery_broker_url is None
@@ -100,6 +103,19 @@ def test_chunking_and_embedding_bounds_validated(monkeypatch: pytest.MonkeyPatch
         make_settings(monkeypatch, EMBEDDING_MAX_TOKENS="0")
     with pytest.raises(ValidationError):
         make_settings(monkeypatch, CHUNK_TARGET_TOKENS="0")
+
+
+def test_chunk_target_must_not_exceed_embedding_window(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    with pytest.raises(ValidationError, match="CHUNK_TARGET_TOKENS must not exceed"):
+        make_settings(monkeypatch, CHUNK_TARGET_TOKENS="1000", EMBEDDING_MAX_TOKENS="512")
+    assert (
+        make_settings(
+            monkeypatch, CHUNK_TARGET_TOKENS="512", EMBEDDING_MAX_TOKENS="512"
+        ).chunk_target_tokens
+        == 512
+    )
 
 
 def test_non_positive_limits_rejected(monkeypatch: pytest.MonkeyPatch) -> None:

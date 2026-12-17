@@ -13,8 +13,10 @@
   `sync_database_url` and `broker_url` helpers, numeric/overlap/model-identifier
   validation preserving production query-log guard.
 - `backend/tests/unit/test_config.py`: assertions for new defaults, sync URL
-  encoding, derived/overridden broker URL + special-char encoding, overlap/
-  embedding/limit validators, blank model ID rejection, minio_secure/cache path.
+  encoding, derived/overridden broker URL + special-char encoding, secret
+  redaction of broker override repr, overlap/embedding/limit validators,
+  chunk-target <= embedding-window cross-field check, blank model ID
+  rejection, minio_secure/cache path.
 - `.env.example`: new variable names with safe placeholders/comments.
 - `.gitignore`: excludes `backend/.cache/`.
 
@@ -30,6 +32,10 @@ $ ./scripts/check.sh
 All checks passed!
 Success: no issues found in 21 source files
 75 passed in 0.66s
+exit 0
+
+# after PR #8 review suggestions
+76 passed in 0.64s
 exit 0
 ```
 
