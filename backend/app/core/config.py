@@ -7,6 +7,13 @@ from urllib.parse import quote
 from pydantic import SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from app.ingestion.model_config import (
+    BGE_MODEL_ID,
+    BGE_MODEL_REVISION,
+    GLINER_MODEL_ID,
+    GLINER_MODEL_REVISION,
+)
+
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
 
@@ -45,10 +52,14 @@ class Settings(BaseSettings):
     chunk_overlap_ratio: float = 0.15
     embedding_max_tokens: int = 512
 
-    bge_model_id: str = "BAAI/bge-small-en-v1.5"
-    bge_model_revision: str = "main"
-    gliner_model_id: str = "urchade/gliner_multi-v2.1"
-    gliner_model_revision: str = "main"
+    # BGE_MODEL_REVISION is the FastEmbed ONNX mirror repo commit
+    # (Qdrant/bge-small-en-v1.5-onnx-Q); wrappers must resolve snapshot by
+    # repo+revision + specific_model_path rather than relying on FastEmbed's
+    # default latest-revision resolution.
+    bge_model_id: str = BGE_MODEL_ID
+    bge_model_revision: str = BGE_MODEL_REVISION
+    gliner_model_id: str = GLINER_MODEL_ID
+    gliner_model_revision: str = GLINER_MODEL_REVISION
     model_cache_dir: Path = Path("backend/.cache/models")
 
     celery_broker_url: SecretStr | None = None

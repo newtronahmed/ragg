@@ -8,6 +8,7 @@ dependencies = [
     "asyncpg>=0.29",
     "boto3>=1.45.2",
     "celery[redis]>=5.7.0",
+    "fast-gliner>=0.4.1",
     "fastapi>=0.115",
     "fastembed>=0.10.0",
     "pgvector>=0.3",
