@@ -1,8 +1,8 @@
 # Foundation gate evidence — 2026-12-17
 
-- Timestamp (UTC): 2026-12-17T02:25:28Z
+- Timestamp (UTC): 2026-12-17T02:28:41Z
 - Slice: foundation
-- Commit: bf53bce
+- Commit: b7c9cee
 - ParadeDB digest: `sha256:21518b4005ad4111bdd41a6687ef37ca2abc363d7af30e700900ad6b8cb33e1e`
 - Pin verification: well-formed (compose.yaml; registry-verified 2026-12-15)
 - Pinned images:
@@ -16,8 +16,8 @@
 | Gate | Command | Exit | Duration (s) | Result |
 | --- | --- | --- | --- | --- |
 | Supply-chain pins | `compose.yaml` digest extraction | n/a | n/a | PASS |
-| Unit/lint/type | `./scripts/check.sh` | 0 | 4 | PASS |
-| Integration | `./scripts/integration-tests.sh --slice foundation` | 0 | 32 | PASS |
+| Unit/lint/type | `./scripts/check.sh` | 0 | 2 | PASS |
+| Integration | `./scripts/integration-tests.sh --slice foundation` | 0 | 37 | PASS |
 
 **Overall: PASS**
 
@@ -34,16 +34,16 @@ Success: no issues found in 21 source files
     from starlette.testclient import TestClient as TestClient  # noqa
 
 -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
-70 passed, 1 warning in 1.64s
+70 passed, 1 warning in 0.61s
 ```
 
 ## Integration output excerpt
 
 ```text
- Container ragg_integration_22430-redis-1  Started
+ Container ragg_integration_25107-paradedb-1  Started
 integration-tests: bootstrap (run 1)
-CREATE EXTENSION
 NOTICE:  extension "vector" already exists, skipping
+CREATE EXTENSION
 NOTICE:  extension "pg_search" already exists, skipping
 CREATE EXTENSION
 CREATE ROLE
@@ -61,9 +61,9 @@ GRANT ROLE
 GRANT
 bootstrap-db: extensions and roles ensured
 integration-tests: bootstrap (run 2, idempotency)
-CREATE EXTENSION
 NOTICE:  extension "vector" already exists, skipping
 NOTICE:  extension "pg_search" already exists, skipping
+CREATE EXTENSION
 CREATE EXTENSION
 ALTER ROLE
 ALTER ROLE
@@ -79,7 +79,7 @@ bootstrap-db: extensions and roles ensured
 integration-tests: alembic upgrade head
 integration-tests: running pytest tests/integration
 ................                                                         [100%]
-16 passed in 6.17s
+16 passed in 4.19s
 ```
 
 Raw CI logs remain CI artifacts; this file contains no secrets or environment values.
