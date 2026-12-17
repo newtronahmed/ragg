@@ -65,7 +65,7 @@ From `rag-verification/DECISIONS.md` and the approved slice spec:
   duplicate work; redelivery/reprocess replaces chunks in one final transaction
   rather than appending; replacement failure keeps old indexed version;
   first-ingestion failure leaves `failed` with zero chunks. Internal
-  service/CLI attempt path only; no public reprocess endpoint.
+  service attempt path only; no public reprocess endpoint or CLI wrapper.
 - **Deletion:** DELETE marks `deleting` and removes chunks/entities immediately,
   returns 202, enqueues purge after commit; purge deletes object then document
   row; missing object is success; retries/failures stay `deleting` with safe
@@ -105,8 +105,10 @@ Names in `.env.example` and `backend/app/core/config.py`:
 - Worker: `CELERY_BROKER_URL` derived from existing Redis host/port/password if
   not explicitly set; `CELERY_VISIBILITY_TIMEOUT_SECONDS` (default 3600),
   `WORKER_TASK_MAX_RETRIES` (default 3), `WORKER_TASK_RETRY_BACKOFF_SECONDS`
-  (default 30), `WORKER_ONNX_THREADS` (default 1), `DELETE_SWEEP_AFTER_SECONDS`
-  (default 300), `DELETE_SWEEP_LIMIT` (default 100).
+  (default 30), `WORKER_CONCURRENCY=2` (documented starting point tunable by
+  measurement per DECISIONS §14), `WORKER_ONNX_THREADS` (default 1),
+  `DELETE_SWEEP_AFTER_SECONDS` (default 300), `DELETE_SWEEP_LIMIT` (default
+  100), `DELETE_SWEEP_INTERVAL_SECONDS` (default 60).
 - Sync DB URL: derived as `postgresql+psycopg://...` from existing app role
   credentials with percent-encoding; no second credential variable.
 
@@ -165,11 +167,15 @@ Settings validation keeps production guards and rejects invalid numeric bounds
      `indexed` searchable).
   3. Outside any DB transaction: fetch object from storage, parse, chunk,
      embed, extract entities.
-  4. Final tenant-scoped transaction: delete prior chunks/entities for the
+  4. Final tenant-scoped transaction: re-read the document row in the same
+     transaction and refuse/rollback if status is `deleting` (plus verify
+     attempt ownership again), then delete prior chunks/entities for the
      document, insert replacement chunks and `chunk_entities` with `entities`
      JSONB, set document `indexed` + `active_attempt_id` + clear error, mark
      attempt `succeeded`, write `document.indexed` audit (actor null, safe
-     metadata counts/timings only).
+     metadata counts/timings only). This closes the race where DELETE commits
+     between start-processing and final write and must never resurrect chunks
+     for a deleting document.
   5. Failure: permanent errors (scanned/no text, corrupt, unsupported) mark
      attempt `failed` immediately with safe bounded error and leave prior
      indexed version intact (first ingestion document becomes `failed`);
@@ -182,12 +188,17 @@ Settings validation keeps production guards and rejects invalid numeric bounds
   attempts/chunks/entities) and writes `document.deleted`; object/delete
   failures set safe bounded `delete_error` in a separate transaction and retry
   with backoff. Workers never mark attempted purge as non-deleting.
-- Sweeper: scheduled/queued sync task calls `list_stale_deleting_documents`,
-  and enqueues `purge_document` for each id (bounded); can also be invoked via
-  internal CLI/service path for tests. No public endpoint.
-- Internal reprocess: service/CLI creates a new `pending` attempt for an
-  existing non-deleting document and enqueues process task; old chunks/status
-  remain untouched until replacement succeeds.
+- Sweeper: Celery beat schedules the sync `sweep_deleting_documents` task
+  every `DELETE_SWEEP_INTERVAL_SECONDS` (worker beat process, documented in
+  runbook); it calls `list_stale_deleting_documents` and enqueues
+  `purge_document` for each id (bounded by `DELETE_SWEEP_LIMIT`). It can also
+  be invoked via an internal service/ops call for tests or manual recovery; no
+  public endpoint.
+- Internal reprocess: internal sync service function `create_reprocess_attempt`
+  (used by tests/operations; no public endpoint and no CLI wrapper in this
+  slice) creates a new `pending` attempt for an existing non-deleting document
+  and enqueues process task; old chunks/status remain untouched until
+  replacement succeeds.
 
 ### Metrics and audit contract
 
@@ -243,16 +254,19 @@ Phase A: T01 deps/config ── T02 model spike ── T03 storage adapter
                               └── T04 fixtures
 Phase B: T05 parsers ── T06 chunking ── T07 embedding ── T08 entities ── T09 pipeline
 Phase C: T10 migration helpers ── T11 sync DB + transition rules ── T12 lifecycle SQL
-                                  └── T13 Celery config ── T14 worker tasks
-                                                              └── T15 worker metrics store
-Phase D: T16 document API ── T17 API startup wiring
-          └── T18 observability/audit completion
+                                  └── T13 Celery config ── T15 worker metrics store ── T14A process task
+                                  │                                                  └── T14B purge/sweep tasks (needs 12,15)
+                                  └── T18 audit/log helpers (integration point for 12,14A/B,16)
+Phase D: T16 document API (needs 11,18 helpers) ── T17 API startup wiring
 Phase E: T19 integration harness ── T20 API integration
-                                    ├── T21 worker integration
-                                    ├── T22 deletion integration
-                                    ├── T23 Gate 5/Gate 6 integration
+                                    ├── T21A worker process integration
+                                    │     └── T21B worker failure/refusal integration
+                                    ├── T22 deletion integration (needs 21A/21B)
+                                    ├── T23A Gate 5 prose matrix
+                                    ├── T23B Gate 5 lifecycle + Gate 6 isolation
                                     └── T24 metrics integration
-          T25 docs/runbooks/evidence/gates (after T19-T24)
+          T25 docs/runbooks/CI cache (after 19–24)
+          T26 ingestion gate runner/evidence (after 19–25)
 ```
 
 Bottom-up rationale:
@@ -264,13 +278,14 @@ Bottom-up rationale:
 - Pure processing tasks T05–T09 are independent of DB/API and can run in
   parallel once fixtures/dependency contracts are fixed; each uses injected
   fake tokenizers/embedders/extractors in unit tests.
-- T10–T12 persistence must precede worker integration; T13/T14/T15 can start
-  once service interfaces are stable, with one writer per shared file.
-- T16/T17 API depends on lifecycle/storage/worker dispatcher interfaces;
-  T18 observability/audit can be developed alongside API/worker but is
-  integrated after both use the shared helpers.
+- T10–T12 persistence must precede worker integration; T13 and T15 can start
+  once Task 01 config is fixed, then T14A/T14B use the metrics interface and
+  Task 18 helpers.
+- T16/T17 API depends on lifecycle/storage/worker dispatcher interfaces and
+  Task 18 helpers; T16 can start once interfaces are fixed.
 - T19 harness extension precedes all integration tests; T20–T24 are
-  integration gate tasks; T25 records evidence/docs only after gates pass.
+  integration gate tasks (with T21A/B and T23A/B split); T25 docs/CI and T26
+  gate evidence follow after gates pass.
 
 ---
 
@@ -278,10 +293,12 @@ Bottom-up rationale:
 
 ### T1 — Dependencies, model spike, storage, fixtures (Tasks 01–04)
 
-- Add ingestion deps to `backend/pyproject.toml` (boto3, celery[redis], redis,
-  python-multipart, PyMuPDF, python-docx, FastEmbed, GLiNER ONNX CPU runtime
-  packages verified in spike) and commit `uv.lock`; extend `Settings` and
-  `.env.example`; ignore local model cache.
+- Add known ingestion deps to `backend/pyproject.toml` (boto3, celery[redis],
+  redis, python-multipart, PyMuPDF, python-docx, FastEmbed, psycopg[binary])
+  and commit `uv.lock`; extend `Settings` and `.env.example`; ignore local
+  model cache. Task 02 spike runs candidate GLiNER ONNX CPU packages via a
+  temporary `uv run --with` mechanism, then pins the verified packages into
+  `pyproject.toml`/`uv.lock` as a follow-up edit within Task 02.
 - Run a pinned model/runtime/cache spike on CPU: load bge tokenizer/embedder
   (384 dims, 512 tokens) and GLiNER with fixed schema via ONNX, verify cache
   reuse/offline second run, record exact model IDs/revisions/package versions
@@ -308,20 +325,26 @@ Bottom-up rationale:
 - Migration `0003_ingestion_functions` adds worker resolution/purge/sweep
   helpers with owner/grants/RLS policies, tested later in integration.
 - Sync psycopg engine/session + transaction-local tenant context; pure
-  attempt/document transition rules; SQL lifecycle service for upload insert/
-  duplicate lookup, internal reprocess attempt creation, final replacement
-  transaction, delete-mark + chunk removal, purge finalization and failure
-  recording. No inference inside transactions.
+  attempt/document transition rules; SQL lifecycle service for worker start/
+  final replacement (re-checking not-deleting in the same transaction),
+  failure recording, delete-mark + chunk removal on purge finalization, and
+  internal reprocess attempt creation. API async upload/list/delete service
+  lands in Task 16. No inference inside transactions; sync pool-reuse safety
+  proven against real DB in Task 21A.
 
-### T4 — Celery worker configuration and metrics (Tasks 13–15)
+### T4 — Celery worker configuration and metrics (Tasks 13, 15, 14A, 14B)
 
 - Sync Celery app config with acks-late, worker-loss rejection, visibility
-  timeout, bounded retries/backoff, task signatures carrying only IDs.
-- `process_document`, `purge_document`, `sweep_deleting_documents` tasks with
-  injected dependencies, safe failure classification/audit, storage cleanup,
-  retry behavior.
+  timeout, bounded retries/backoff, concurrency 2 start/ONNX threads 1, beat
+  schedule for the sweeper, task signatures carrying only IDs.
 - Redis bounded worker counter store + API `/metrics` merge with shared label
   validation; unit tests for validation/merge and no forbidden labels.
+- Task 14A: `process_document` task with injected dependencies, startup bucket
+  ensure, failure classification/retries, final replacement (including
+  deleting re-check), audit/metrics.
+- Task 14B: `purge_document` and `sweep_deleting_documents` tasks with
+  delete-error retry/backoff, missing-object success, bounded sweep, and
+  audit/metrics.
 
 ### T5 — Document API and startup wiring (Tasks 16–17)
 
@@ -329,7 +352,8 @@ Bottom-up rationale:
   SHA-256 idempotency/race cleanup, bounded temp storage upload, post-commit
   enqueue, 404 cross-tenant semantics, audit/metrics/logging.
 - App lifespan `ensure_bucket()` and injectable dispatcher/storage/Redis
-  clients in `app.state`; worker startup bucket ensure; startup failures loud.
+  clients in `app.state`; worker startup bucket ensure in Task 14A; startup
+  failures loud.
 
 ### T6 — Ingestion observability and audit completion (Task 18)
 
@@ -338,21 +362,23 @@ Bottom-up rationale:
   ensuring no tenant/document/key/request IDs or content leak into metrics,
   logs, audit metadata, or evidence.
 
-### T7 — Harness and integration gates (Tasks 19–24)
+### T7 — Harness and integration gates (Tasks 19–24, including 21A/B and 23A/B)
 
 - Extend `integration-tests.sh` selectors/env/model cache; tests run in-process
   API/workers against isolated pinned Postgres/Redis/MinIO and real models.
 - Integration coverage: API contract/idempotency/isolation/storage privacy/
-  audit; worker parsing/locators/embeddings/entities/replacement/redelivery/
-  scanned/corrupt/non-transaction inference; deletion state machine/sweeper/
-  retry/audit; Gate 5 prose subset and Gate 6 isolation fixtures; worker
-  metrics visible in `/metrics` with bounded labels.
+  audit; worker parsing/locators/embeddings/entities/sync pool reuse/
+  replacement/redelivery/scanned/corrupt/non-transaction inference and failure/
+  refusal paths; deletion state machine/sweeper/retry/audit; Gate 5 prose
+  subset and Gate 6 isolation fixtures; worker metrics visible in `/metrics`
+  with bounded labels.
 
-### T8 — Docs, gates, evidence (Task 25)
+### T8 — Docs, gates, evidence (Tasks 25–26)
 
 - Update README, ingestion runbook (models cache, bucket setup, worker/retry/
-  delete sweeper operations, reprocess CLI/service path), `.env.example`
-  commentary, and evidence/gate scripts if needed.
+  delete sweeper beat schedule and manual ops trigger, internal reprocess
+  service path, transitions-counter mapping note, CI model cache), and gate
+  script/evidence support.
 - Run full unit + isolated integration gates; record evidence summary without
   secrets/content and open final PR review.
 
@@ -379,23 +405,24 @@ Bottom-up rationale:
 - [ ] No transaction wraps inference/parsing code paths; payloads contain only
       IDs.
 
-### Checkpoint 3 — after Tasks 13–18 (Phases C–D)
+### Checkpoint 3 — after Tasks 13–18 (including 14A/B)
 
-- [ ] Celery config/settings tests pass; task failure/permanent/transient paths
-      and audit events tested with fakes.
+- [ ] Celery config/beat schedule/settings tests pass; process and purge/sweep
+      task failure/permanent/transient paths and audit events tested with fakes.
 - [ ] Upload/list/delete route unit tests cover validation, idempotency/race,
-      auth/isolation, post-commit enqueue, 202 deletion.
+      auth/isolation, post-commit enqueue, 202 deletion, and request/status
+      metric increments.
 - [ ] Startup bucket ensure and Redis metrics merge reviewed; observability
       redaction/label tests green.
 
-### Checkpoint 4 — after Tasks 19–25 (Phase E)
+### Checkpoint 4 — after Tasks 19–26 (Phase E)
 
 - [ ] Isolated integration suite runs all existing foundation tests plus
       ingestion selectors with pinned models/storage; no test skips when
       prerequisites missing.
 - [ ] Gate 5 prose subset, Gate 6 isolation, deletion state machine, worker
-      replacement/redelivery, real 384-dim embeddings/entities, and metrics
-      checks pass with recorded transcripts.
+      replacement/redelivery/refusals, sync pool reuse, real 384-dim
+      embeddings/entities, and metrics checks pass with recorded transcripts.
 - [ ] Runbooks/docs updated; evidence summary committed with commit hash/image
       digests and no secrets/content; human review closes slice.
 
@@ -426,12 +453,12 @@ fixtures:
 - Tasks 03 storage adapter, 04 fixtures, and 05–09 pure processors touch
   separate modules; unit tests use fakes so they do not need DB/Redis/models
   except Task 02/07/08 real-model integration later.
-- After Task 10–12 interfaces are fixed: Tasks 13 Celery config, 14 tasks, 15
-  Redis metrics; one writer per shared file; main session integrates
-  `app/main.py` wiring.
-- Tasks 16 API and 18 observability can run alongside 14 worker with explicit
-  shared helper ownership (metric/audit helpers owned by 18, consumed at
-  integration points).
+- After Task 10–12 interfaces are fixed: Task 13 Celery config and Task 15
+  metrics/API merge can proceed, then T14A/T14B tasks; one writer per shared
+  file; main session integrates `app/main.py` wiring.
+- Tasks 16 API and 18 helper work can run alongside 14A/B with explicit shared
+  helper ownership (metric/audit helpers owned by 18, consumed at integration
+  points).
 - Integration tests 20–24 can be written in parallel after harness Task 19,
   then run sequentially in CI/gate script.
 

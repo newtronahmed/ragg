@@ -126,16 +126,24 @@ backend/
       documents.py            # POST/GET/DELETE /documents endpoints
     storage/
       s3.py                   # bucket ensure, streaming upload/download/delete (S3/MinIO)
+    core/
+      sync_db.py               # sync psycopg engine/session, transaction-local tenant context
     ingestion/
       parsers.py              # PyMuPDF/python-docx/text parsing + observed locators
       chunking.py             # bge token-aware prose chunking, page boundaries
       embedding.py            # bge-small-en-v1.5 ONNX/FastEmbed wrapper
       entities.py             # GLiNER extraction + deterministic normalization
       pipeline.py             # pure/in-memory processing; no DB transaction held
-      lifecycle.py            # document/attempt state transitions, replacement, deletion
+      transitions.py          # pure attempt/document state transition rules
+      lifecycle.py            # sync worker persistence: replacement, purge, failure, reprocess
     workers/
-      celery_app.py           # sync task config: acks_late, visibility timeout, retries
-      tasks.py                # process_document, purge_document; tenant lookup + context
+      celery_app.py           # sync task config: acks_late, visibility timeout, retries, beat
+      tasks.py                # process_document; tenant lookup + context
+      maintenance.py          # purge_document, sweep_deleting_documents
+    observability/
+      worker_metrics.py       # bounded Redis counters merged into API /metrics
+    storage/
+      bootstrap.py            # ensure_bucket entry point for harness/startup
     migrations/versions/
       0003_ingestion_functions.py  # narrow resolve_document_tenant helper/grants if needed
   tests/
@@ -197,7 +205,10 @@ No changes to frozen `rag-verification/` evidence.
   paragraph range (e.g. `{type:"paragraphs", start:n, end:m}`).
 - Plain text: single document; structured paragraph/section locator with null
   page number.
-- Corrupt/unreadable files fail with bounded retry/error and zero chunks.
+- Corrupt, unreadable, or unsupported files fail immediately with a bounded
+  safe error and zero chunks (permanent failure, not retried). Scanned/
+  image-only extraction failure is likewise a permanent failure; only transient
+  infrastructure errors are retried with bounded backoff.
 - Prose is split at page boundaries before chunking so no prose chunk spans
   two pages.
 
@@ -248,7 +259,8 @@ No changes to frozen `rag-verification/` evidence.
 1. Authenticated DELETE marks `documents.status='deleting'` and deletes its
    chunks/entities immediately in one transaction; commit; returns 202;
    enqueue `purge_document(document_id)` after commit; stale `deleting` rows are
-   re-enqueued by a sweeper covering crash-between-commit-and-enqueue.
+   re-enqueued by a periodic sweeper (Celery beat schedule) covering
+   crash-between-commit-and-enqueue.
 2. Purge worker deletes object from private storage (object not found = success),
    then deletes document row (cascade/metadata cleanup per retention rules);
    writes audit events (`document.delete_requested`, `document.deleted`).
@@ -366,8 +378,9 @@ Never:
    the in-process `MetricsRegistry`. No tenant, document, key, or request IDs
    are ever written to metric keys or labels.
 3. **Reprocessing trigger:** no public `POST /documents/{id}/reprocess`
-   endpoint in this slice. Provide an internal service/CLI attempt-creator path
-   used by tests and operations; a public API can be added in a later slice.
+   endpoint in this slice and no CLI wrapper required. Provide an internal
+   service attempt-creator path used by tests and operations; a public API can
+   be added in a later slice.
 4. **Bucket provisioning:** an explicit `ensure_bucket()` storage helper is
    called at API startup (lifespan), worker startup, and the integration
    harness. The bucket is created private; unreachable storage or bucket setup

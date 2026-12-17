@@ -20,7 +20,8 @@ Rules for every task:
 - No document content, raw filenames, keys, auth headers, or query text in
   logs, audit metadata, metrics, or evidence.
 
-Task sizes: XS (1 file), S (1–2), M (3–5).
+Task sizes: XS (1 file), S (1–2), M (3–5); an occasional small config/doc
+side-file may push a task one file over when unavoidable. No XL tasks.
 
 ---
 
@@ -33,14 +34,16 @@ typed settings and `.env.example` for storage, upload limits, chunking/model,
 worker, deletion sweeper, and sync DB configuration.
 
 **Acceptance criteria:**
-- `backend/pyproject.toml` adds boto3, celery[redis], redis, python-multipart,
-  PyMuPDF, python-docx, FastEmbed, and the pinned GLiNER ONNX CPU runtime
-  packages verified in Task 02; `python-multipart` etc. pinned in `uv.lock`;
-  `uv --directory backend sync --frozen` succeeds on Python 3.12.
+- `backend/pyproject.toml` adds boto3, celery[redis], redis,
+  python-multipart, PyMuPDF, python-docx, FastEmbed, and `psycopg[binary]`;
+  `uv --directory backend sync --frozen` succeeds on Python 3.12. Final pinned
+  GLiNER ONNX CPU packages are added in Task 02 after the spike verifies them
+  (Task 01 does not block on the spike).
 - `Settings` adds upload, chunking/embedding, model IDs/revisions,
   `MODEL_CACHE_DIR` (default `backend/.cache/models`), worker retry/visibility/
-  ONNX thread limits, delete sweeper threshold/limit, `minio_secure`, and
-  derived `sync_database_url` (psycopg, percent-encoded credentials).
+  concurrency (`WORKER_CONCURRENCY=2` documented starting point)/ONNX thread
+  limits, delete sweeper threshold/limit/interval, `minio_secure`, and derived
+  `sync_database_url` (psycopg, percent-encoded credentials).
 - Settings validators reject overlap >= target, embedding max tokens > 512,
   non-positive limits, and preserve production `EVAL_LOG_QUERIES` guard.
 - `.env.example` lists new variable names with safe placeholders/comments;
@@ -57,7 +60,7 @@ worker, deletion sweeper, and sync DB configuration.
 `backend/app/core/config.py`, `backend/tests/unit/test_config.py`,
 `.env.example`, `.gitignore`
 
-**Estimated scope:** S/M
+**Estimated scope:** M
 
 ---
 
@@ -69,7 +72,9 @@ inference load and run through the chosen packages, with cache reuse and loud
 failure.
 
 **Acceptance criteria:**
-- A scripted spike downloads/loads pinned bge and GLiNER artifacts into
+- A scripted spike runs candidate GLiNER ONNX CPU packages via a temporary
+  `uv run --with ...` mechanism (no circular dependency on Task 01's committed
+  dependencies), downloads/loads pinned bge and GLiNER artifacts into
   `MODEL_CACHE_DIR`, verifies bge tokenizer token counts and truncation to 512,
   produces a 384-dimension non-zero embedding for sample text, and runs GLiNER
   with fixed labels (`organizations`, `dates`, `monetary_values`,
@@ -79,18 +84,25 @@ failure.
 - `evidence/ingestion-model-spike.md` records exact package versions, model
   IDs/revisions, artifact sizes/hashes, cache path, CPU timings, and observed
   behavior; if ONNX CPU is unsupported or a model differs, stop and update
-  spec/DECISIONS before implementing wrappers.
+  spec/DECISIONS before implementing wrappers. Verified GLiNER ONNX CPU
+  packages are then pinned in `backend/pyproject.toml`/`uv.lock` as an explicit
+  follow-up edit in this task; `uv sync --frozen` and `./scripts/check.sh`
+  still pass.
 - No sample/production document content in evidence; only safe synthetic text.
 
 **Verification:**
-- `uv --directory backend run python ../scripts/spike-ingestion-models.py`
-- rerun and record output/evidence; `./scripts/check.sh`
+- `uv --directory backend run python ../scripts/spike-ingestion-models.py` with
+  the temporary candidate GLiNER ONNX packages supplied via `uv run --with ...`
+  (exact package specs recorded in `evidence/ingestion-model-spike.md`)
+- rerun and record output/evidence; pin GLiNER packages, then `uv --directory
+  backend sync`/`sync --frozen`; `./scripts/check.sh`
 
 **Dependencies:** Task 01
 
 **Files likely touched:** `scripts/spike-ingestion-models.py`,
 `evidence/ingestion-model-spike.md`, `backend/app/ingestion/model_config.py`
-(optional shared model constants)
+(optional shared model constants), `backend/pyproject.toml`, `backend/uv.lock`
+(final pinned GLiNER packages)
 
 **Estimated scope:** M
 
@@ -143,7 +155,9 @@ image-only PDF, and corrupt PDF.
 **Acceptance criteria:**
 - Generator script under `scripts/` creates committed fixtures under
   `tests/fixtures/ingestion/` and `ground_truth.json`; `--check` validates
-  committed fixtures against expected markers/page/paragraph facts.
+  committed fixtures against expected markers/page/paragraph facts. The unit
+  test resolves the fixtures directory programmatically from the repo root
+  (not a fragile relative `../tests/...` guess from `backend/` cwd).
 - Fixtures are synthetic, contain no real/production/copyrighted content, and
   cover known page text/page numbers, paragraph ranges, expected chunk
   boundaries/token-truncation trigger, image-only (no extractable text), and
@@ -255,7 +269,7 @@ bge tokenizer adapter implementing the chunking tokenizer protocol.
   window for Task 06; real adapter uses the pinned bge tokenizer.
 - Unit tests inject a deterministic fake embedder/tokenizer and verify shape/
   non-zero validation, batching, error handling, and cache path config; real
-  model load is verified in integration tasks (21/23), not unit.
+  model load is verified in integration tasks (21A/23A), not unit.
 - No document content or model input text in logs/errors.
 
 **Verification:**
@@ -359,13 +373,17 @@ to `rag_app`; add integration role/behavior test and `ingest-db` selector.
 - Processing helper returns tenant only for existing non-deleting document with
   matching attempt; purge helper returns tenant only for existing deleting
   document; sweep returns bounded deleting IDs older than threshold.
-- `rag_provision_owner` has only narrow owner SELECT grants/policies needed by
-  these functions; execute revoked from PUBLIC and other roles, granted only
-  to `rag_app`; no superuser/BYPASSRLS path; migration runs as `rag_migrator`
-  and downgrade removes functions/policies/grants cleanly.
+- `rag_provision_owner` has only narrow owner SELECT grants and SELECT-only
+  RLS policies needed by these functions (owner policies are not function-
+  scoped by PostgreSQL; keep them SELECT-only on the non-login owner role
+  mirroring the 0002 precedent); execute revoked from PUBLIC and other roles,
+  granted only to `rag_app`; no superuser/BYPASSRLS path; migration runs as
+  `rag_migrator` and downgrade removes functions/policies/grants cleanly.
 - Integration test against pinned DB verifies ownership/security-definer/
-  grants, RLS behavior for valid/missing/mismatch/deleting/stale cases, and
-  that helper cannot return other data; existing foundation tests stay green.
+  grants, RLS behavior for valid/missing/mismatch/deleting/stale cases, that
+  `rag_app` gains no additional cross-tenant read capability from the owner
+  policies, and that helper cannot return other data; existing foundation
+  tests stay green.
 - `scripts/integration-tests.sh` adds `--test ingest-db` selector mapping to
   `tests/integration/test_worker_resolution.py` preserving other selectors.
 
@@ -403,7 +421,9 @@ transition rules shared by worker/API services.
   transitions `deleting`; illegal transitions raise typed errors.
 - Unit tests cover URL encoding/settings, transaction-local SQL call semantics
   with fakes, and every transition branch (first failure, replacement success/
-  failure preserving indexed, redelivery/idempotent decisions, deleting).
+  failure preserving indexed, redelivery/idempotent decisions, deleting). A
+  real-DB sync pool-reuse test (set tenant, commit/rollback, reused connection
+  has empty `current_setting('app.tenant_id', true)`) is required in Task 21A.
 - No inference/storage/network in sync DB module; errors safe.
 
 **Verification:**
@@ -431,10 +451,13 @@ reprocess attempt creation.
 **Acceptance criteria:**
 - Functions take a tenant-scoped sync session and IDs; start processing re-reads
   document/attempt under RLS and refuses missing/deleting/mismatch; replacement
-  transaction deletes prior chunks/entities for the document then inserts new
-  chunks/entities, updates document `indexed`/active_attempt/error, attempt
-  `succeeded`, and writes `document.indexed` audit with safe metadata in one
-  transaction; rollback leaves prior indexed state intact.
+  transaction **re-reads the document row in the same transaction and refuses/
+  rolls back if status is `deleting` or attempt ownership changed** (closing
+  the DELETE-vs-replacement race), then deletes prior chunks/entities for the
+  document, inserts new chunks/entities, updates document
+  `indexed`/active_attempt/error to clear, attempt `succeeded`, and writes
+  `document.indexed` audit with safe metadata in one transaction; rollback
+  leaves prior indexed state intact.
 - Failure operation marks attempt failed with bounded safe error and updates
   document to `failed` only when no prior indexed version exists; preserves
   `indexed` during replacement failure; redundant/redelivered successful
@@ -443,12 +466,13 @@ reprocess attempt creation.
   sets `deleting`; purge finalization deletes document row (cascade) and writes
   `document.deleted`; delete-error recording sets safe bounded `delete_error`
   while keeping `deleting`; document row absent treated as already purged.
-- Internal `create_reprocess_attempt` creates a new pending attempt for an
-  existing non-deleting document without altering current indexed chunks/
-  status; no public API added.
+- Internal `create_reprocess_attempt` service function creates a new pending
+  attempt for an existing non-deleting document without altering current
+  indexed chunks/status; no public API or CLI wrapper is added in this slice.
 - Unit tests with fake session/row objects verify transaction boundaries,
-  prior-chunk deletion before insert, rollback preservation, failure/indexed
-  rules, delete/purge order, audit calls, and bounded errors.
+  prior-chunk deletion before insert, deleting-status refusal in the final
+  replacement transaction, rollback preservation, failure/indexed rules,
+  delete/purge order, audit calls, and bounded errors.
 
 **Verification:**
 - `uv --directory backend run pytest tests/unit/test_lifecycle_service.py -q`
@@ -473,8 +497,15 @@ reliability settings and typed task payload validation carrying only IDs.
 - Celery app is sync (`def` tasks only, no async tasks/engines), broker URL
   derived from Redis settings with auth, `acks_late=True`,
   `task_reject_on_worker_lost=True`, explicit visibility timeout,
-  `worker_prefetch_multiplier=1`/reasonable bounded config, JSON serializer,
-  timezone UTC, and bounded `max_retries`/backoff settings from Task 01.
+  `worker_prefetch_multiplier=1`, `worker_concurrency=2` documented starting
+  point (tunable later by measurement; per-task `WORKER_ONNX_THREADS=1`),
+  JSON serializer, timezone UTC, bounded `max_retries`/backoff settings from
+  Task 01, and import/include config for both `app.workers.tasks` and
+  `app.workers.maintenance` modules.
+- Celery `beat_schedule` includes periodic `sweep_deleting_documents` every
+  `DELETE_SWEEP_INTERVAL_SECONDS` (bounded), so stale deleting rows are
+  re-enqueued without relying on manual invocation; runbook documents running
+  worker + beat and the manual ops trigger.
 - Payload dataclasses/validators accept only `{document_id, attempt_id}` for
   process task and `{document_id}` for purge task (UUID validated); unknown
   fields or tenant fields are rejected; no tenant id or content in payload.
@@ -493,52 +524,89 @@ reliability settings and typed task payload validation carrying only IDs.
 `backend/app/workers/celery_app.py`,
 `backend/tests/unit/test_worker_config.py`
 
-**Estimated scope:** S/M
+**Estimated scope:** M
 
 ---
 
-### Task 14: Worker tasks — process, purge, sweep, and startup bucket ensure
+### Task 14A: Process worker task and worker startup bucket ensure
 
-**Description:** Implement synchronous Celery tasks for `process_document`,
-`purge_document`, and `sweep_deleting_documents` with injected services,
-tenant resolution, failure/retry policy, storage cleanup, audit/metrics, and
-worker startup `ensure_bucket()`.
+**Description:** Implement the synchronous `process_document` Celery task and
+worker startup path with injected services, tenant resolution, failure/retry
+policy, transactional replacement (including deleting-status re-check), audit/
+metrics, and `ensure_bucket()`.
 
 **Acceptance criteria:**
-- Task functions are synchronous `def`; process task payload only
-  document_id/attempt_id; resolves tenant via Task 10 helper in short
-  transaction, sets transaction-local tenant, re-reads document/attempt under
-  RLS, refuses/acks missing/deleting/mismatch/deleting-document cases without
-  trusting payload; never marks deleting docs active.
+- Task function is synchronous `def`; payload only document_id/attempt_id;
+  resolves tenant via Task 10 helper in a short transaction, sets
+  transaction-local tenant, re-reads document/attempt under RLS, refuses/acks
+  missing/deleting/mismatch cases without trusting payload; never marks
+  deleting docs active.
 - Expensive work (MinIO get, parse, chunk, embed, GLiNER) executes outside DB
-  transactions; final replacement uses Task 12 transaction; redelivery
-  replaces not appends; failure classification permanent vs transient:
-  permanent corrupt/scanned/unsupported marks attempt failed immediately and
-  document failed only if first ingestion; transient retries with bounded
-  backoff and marks failed after exhaustion; prior indexed version preserved.
-- Purge task deletes object (not found success) outside DB transaction, then
-  finalizes row deletion/audit; failure records safe `delete_error` and keeps
-  `deleting` with bounded retry; missing doc ack; sweep calls bounded helper
-  and enqueues purge IDs only.
+  transactions; final replacement uses Task 12 transaction which re-checks
+  document not `deleting`/attempt ownership in the final transaction and
+  refuses/rolls back if DELETE raced; redelivery replaces not appends; failure
+  classification permanent vs transient: permanent corrupt/scanned/unsupported
+  marks attempt failed immediately and document failed only if first
+  ingestion; transient retries with bounded backoff and marks failed after
+  exhaustion; prior indexed version preserved.
 - Worker startup path calls `ensure_bucket()` (loud failure); metrics increments
   go through bounded Redis store (Task 15 interface) with safe labels; logs/
   audit metadata contain only safe IDs/counts/error categories.
 - Unit tests with injected fake session/storage/pipeline/metrics verify
   ordering (no pipeline/storage calls inside open transaction), refusal paths,
-  retries/exhaustion, permanent failure, replacement/failure semantics, purge
-  both partial orderings, sweep bounds, startup bucket failure, and safe audit.
+  retries/exhaustion, permanent failure, replacement/failure semantics,
+  deleting-race refusal, startup bucket failure, and safe audit.
 
 **Verification:**
 - `uv --directory backend run pytest tests/unit/test_worker_tasks.py -q`
 - `./scripts/check.sh`
 
-**Dependencies:** Tasks 09–13, Task 03, Task 15 interface
+**Dependencies:** Tasks 09–13, Task 03, Task 15 interface, Task 18 helpers
+(may land later; import at integration point)
 
 **Files likely touched:** `backend/app/workers/tasks.py`,
 `backend/app/workers/bootstrap.py` (or startup hook in `celery_app.py`),
 `backend/tests/unit/test_worker_tasks.py`
 
-**Estimated scope:** M/L
+**Estimated scope:** M
+
+---
+
+### Task 14B: Purge and sweeper worker tasks
+
+**Description:** Implement the synchronous `purge_document` and
+`sweep_deleting_documents` Celery tasks with injected services, storage cleanup,
+delete-error retries, bounded sweep re-enqueue, audit/metrics, and safe
+refusal/ack behavior.
+
+**Acceptance criteria:**
+- Tasks are synchronous `def`; purge payload only document_id; resolves tenant
+  via Task 10 purge helper, refuses/acks absent doc as already purged; deletes
+  object (not found = success) outside DB transaction, then finalizes row
+  deletion/audit via Task 12; failure records safe bounded `delete_error` in
+  separate transaction while keeping `deleting`, with bounded retry/backoff;
+  both partial-failure orderings retry safely exactly once on success.
+- Sweep task calls `list_stale_deleting_documents` (bounded limit) and
+  enqueues purge IDs only; beat-scheduled via Task 13 config; fresh rows not
+  swept; no content/tenant IDs in payload/logs/audit.
+- Metrics increments go through bounded Redis store with safe labels; audit
+  metadata only safe IDs/counts/error categories.
+- Unit tests with injected fake session/storage/metrics verify purge ordering
+  (no DB transaction open during object delete), missing-object success,
+  both partial failure/retry orderings, absent-doc ack, delete_error safe
+  bound, sweep bounds/id-only enqueue, and safe audit.
+
+**Verification:**
+- `uv --directory backend run pytest tests/unit/test_worker_maintenance_tasks.py -q`
+- `./scripts/check.sh`
+
+**Dependencies:** Tasks 03, 10–13, 15, Task 18 helpers (may land later;
+import at integration point)
+
+**Files likely touched:** `backend/app/workers/maintenance.py`,
+`backend/tests/unit/test_worker_maintenance_tasks.py`
+
+**Estimated scope:** M
 
 ---
 
@@ -569,7 +637,8 @@ Prometheus endpoint.
 - `uv --directory backend run pytest tests/unit/test_worker_metrics.py tests/unit/test_metrics_labels.py -q`
 - `./scripts/check.sh`
 
-**Dependencies:** Task 01, existing metrics module; interface used by Task 14
+**Dependencies:** Task 01, existing metrics module; interface used by Tasks
+14A/14B
 
 **Files likely touched:** `backend/app/observability/metrics.py`,
 `backend/app/observability/worker_metrics.py`, `backend/app/api/metrics.py`,
@@ -610,10 +679,15 @@ deletion request.
   idempotent; otherwise transaction sets `deleting`, deletes chunks/entities
   for document, writes `document.delete_requested`, commits, enqueues purge
   `{document_id}`, returns 202 `{document_id, status:"deleting"}`.
+- Upload/delete handlers increment bounded metrics through the registry:
+  `document_upload_requests_total{outcome}` (success/invalid/unauthorized/error
+  or bounded outcomes), `document_delete_requests_total{outcome}`, and
+  `document_status_transitions_total{status}` for document status transitions
+  (pending/deleting), with no tenant/document/key/request IDs or content.
 - Unit tests with fake session/storage/dispatcher cover all routes/status
   codes, validation bounds, hash duplicate/race cleanup, transaction/enqueue
-  timing, audit calls, response shapes, auth/tenant derivation, and no
-  content/key logging.
+  timing, audit calls, response shapes, auth/tenant derivation, bounded metric
+  increments, and no content/key logging.
 
 **Verification:**
 - `uv --directory backend run pytest tests/unit/test_documents_api.py -q`
@@ -625,7 +699,7 @@ deletion request.
 `backend/app/services/documents.py`,
 `backend/tests/unit/test_documents_api.py`
 
-**Estimated scope:** M/L
+**Estimated scope:** M
 
 ---
 
@@ -658,7 +732,7 @@ startup and state objects for testability.
 `backend/app/services/documents.py` (integration point),
 `backend/tests/unit/test_app_startup.py`
 
-**Estimated scope:** S/M
+**Estimated scope:** M
 
 ---
 
@@ -711,9 +785,17 @@ conftest for ingestion selectors, model cache directory, bucket ensure step,
 and shared client/storage/tenant helpers used by ingestion integration tests.
 
 **Acceptance criteria:**
-- Script adds selectors `ingest-api`, `ingest-worker`, `ingest-deletion`,
-  `ingestion-gate`, `ingest-metrics` mapping to new test modules while keeping
-  `ingest-db` and all foundation selectors/default full suite intact.
+- Script adds selectors `ingest-api`, `ingest-worker` (matches worker
+  process happy path and failure test modules), `ingest-deletion`,
+  `ingestion-gate` (matches prose gate and isolation modules), and
+  `ingest-metrics`, while keeping `ingest-db` and all foundation selectors/
+  default full suite intact. Selector resolution must tolerate files not yet
+  created at the selector's first consuming task: implement selectors as `-k`
+  filters over `tests/integration` (module-stem keyword matching, e.g.
+  `ingest_worker` matches the worker test modules when present and simply
+  matches nothing for a not-yet-existing future module) or runtime-filter to
+  existing files, so Task 21A/23A verification commands pass before their A/B
+  split siblings land.
 - Isolated env exports `MODEL_CACHE_DIR` (default repo
   `backend/.cache/models`), existing MinIO/Redis/DB values, and after stack
   healthy/bootstrap/alembic runs storage bootstrap (`ensure_bucket()`) before
@@ -731,7 +813,7 @@ and shared client/storage/tenant helpers used by ingestion integration tests.
 - `./scripts/integration-tests.sh --slice foundation --test smoke`
 - `./scripts/check.sh`
 
-**Dependencies:** Tasks 03, 10, 17
+**Dependencies:** Tasks 03, 10, 11, 17
 
 **Files likely touched:** `scripts/integration-tests.sh`,
 `backend/tests/integration/conftest.py`
@@ -772,16 +854,16 @@ audit events, and isolation using the isolated pinned stack.
 
 **Files likely touched:** `backend/tests/integration/test_ingest_api.py`
 
-**Estimated scope:** M/L
+**Estimated scope:** M
 
 ---
 
-### Task 21: Integration — worker processing with real parser, models, DB, storage
+### Task 21A: Integration — worker process happy path and sync pool reuse
 
-**Description:** Add real-stack synchronous worker integration tests for text/
-PDF/DOCX processing, observed locators, real bge embeddings, real GLiNER
-entities, lifecycle, redelivery, replacement failure preservation, and
-scanned/corrupt failures.
+**Description:** Add real-stack synchronous worker process integration tests for
+text/PDF/DOCX parsing, observed locators, real bge embeddings, real GLiNER
+entities, transactional indexed lifecycle, redelivery/reprocess success,
+non-transactional expensive work, and sync pool-reuse isolation.
 
 **Acceptance criteria:**
 - Executes sync worker task/service against real PostgreSQL/Redis/MinIO and
@@ -791,28 +873,58 @@ scanned/corrupt failures.
   embeddings, `chunk_entities` rows with raw text/normalized/offsets, document
   status indexed, attempt succeeded, `document.indexed` audit.
 - Redelivery/rerun of same attempt replaces chunks (one chunk set, no
-  duplicates); reprocess attempt success swaps atomically and updates active
-  attempt; replacement failure (injected pipeline error) marks new attempt
-  failed while old indexed chunks/status remain intact and searchable.
-- Scanned/image-only PDF and corrupt PDF fail with safe bounded error, zero
-  chunks/entities, document failed (first ingestion); transient storage/worker
-  error behavior verified (retry config / failure marking) without flaky
-  sleeps.
-- Tenant resolution refusal paths (missing/deleting/attempt mismatch/wrong
-  document) refuse before processing; storage/parse/embed calls observed
-  outside open DB transaction (session transaction spy/injected wrapper proves
-  no transaction held during expensive work); cross-tenant chunks/entities not
-  visible.
+  duplicates); internal reprocess attempt success swaps chunks/entities and
+  active attempt atomically; document stays searchable with old chunks during
+  processing.
+- Storage/parse/embed calls observed outside any open DB transaction (session
+  transaction spy/injected wrapper proves no transaction held during expensive
+  work); sync engine real-DB pool-reuse test proves after tenant transaction
+  commit/rollback a reused pooled connection has empty
+  `current_setting('app.tenant_id', true)`.
 - No content/keys in logs/audit metadata/evidence; cleanup after tests.
 
 **Verification:**
 - `./scripts/integration-tests.sh --slice foundation --test ingest-worker`
 
-**Dependencies:** Tasks 09–15, 19, 20 fixture helpers
+**Dependencies:** Tasks 09–13, 14A, 14B, 15, 19, 20 fixture helpers
 
 **Files likely touched:** `backend/tests/integration/test_ingest_worker.py`
 
-**Estimated scope:** L (single test module; split tests within file not files)
+**Estimated scope:** M
+
+---
+
+### Task 21B: Integration — worker failures, replacement preservation, refusals
+
+**Description:** Add real-stack worker process integration tests for permanent
+failures, transient retry/failure marking, replacement failure preserving prior
+indexed version, tenant-resolution refusal paths, DELETE-vs-replacement race,
+and cross-tenant isolation.
+
+**Acceptance criteria:**
+- Scanned/image-only PDF and corrupt PDF fail with safe bounded error, zero
+  chunks/entities, document failed (first ingestion); unsupported/empty cases
+  remain failed with zero usable chunks; no chunks appended on failure.
+- Replacement failure (injected pipeline/transient error after retry
+  exhaustion) marks new attempt failed while old indexed chunks/status/embedding
+  remain intact and searchable; DELETE committing before final replacement
+  causes final transaction to refuse/roll back (no chunks resurrected for
+  deleting document).
+- Transient storage/worker error behavior verified via retry configuration/
+  failure marking without flaky sleeps; bounded safe error text; worker
+  refusals for missing/deleting/attempt-mismatch/wrong-document resolve before
+  processing; cross-tenant chunks/entities not visible.
+- No content/keys in logs/audit metadata/evidence; cleanup after tests.
+
+**Verification:**
+- `./scripts/integration-tests.sh --slice foundation --test ingest-worker`
+
+**Dependencies:** Tasks 14A, 15, 18–20, 21A
+
+**Files likely touched:**
+`backend/tests/integration/test_ingest_worker_failures.py`
+
+**Estimated scope:** M
 
 ---
 
@@ -841,7 +953,7 @@ deleting sweeper re-enqueue, audit events, and list state.
 **Verification:**
 - `./scripts/integration-tests.sh --slice foundation --test ingest-deletion`
 
-**Dependencies:** Tasks 10, 12, 14, 19–21
+**Dependencies:** Tasks 10, 12, 14A, 14B, 19, 21A, 21B
 
 **Files likely touched:** `backend/tests/integration/test_ingest_deletion.py`
 
@@ -849,11 +961,12 @@ deleting sweeper re-enqueue, audit events, and list state.
 
 ---
 
-### Task 23: Integration — Ingestion Gate 5 prose subset and Gate 6 isolation
+### Task 23A: Integration — Gate 5 prose fixture matrix
 
-**Description:** Add fixture-driven ingestion gate integration tests covering
-prose fixture matrix, chunk/token/truncation rules, entity normalization,
-idempotency/reprocess/delete object+chunks, and cross-tenant/worker isolation.
+**Description:** Add fixture-driven Gate 5 prose integration tests covering
+text PDF, DOCX, plain text, best-effort table/multi-column PDF, image-only and
+corrupt PDF, locators, token budget/overlap, truncation warnings, and entity
+normalization.
 
 **Acceptance criteria:**
 - Gate 5 prose fixtures pass end-to-end: text PDF (single/multi-page) observed
@@ -866,22 +979,44 @@ idempotency/reprocess/delete object+chunks, and cross-tenant/worker isolation.
   full `content` preserved; deterministic chunk counts/ordering for rerun.
 - Entity extraction produces expected fixed types/raw texts/normalized dates/
   explicit money/null ambiguity/offsets from fixtures; `chunk_entities` matches
-  chunk JSONB; idempotent duplicate upload does not duplicate work; reprocess
-  replacement and failure preservation verified; delete removes object+chunks/
-  entities+row and is retryable.
-- Gate 6 isolation: tenant A cannot list/delete/see tenant B documents;
-  chunks/entities/vectors for A not visible to B even with shared document
-  names/hashes; worker refuses cross-tenant/mismatched attempts/deleting docs;
-  audit events scoped/append-only; no forbidden IDs/content in logs/metrics.
+  chunk JSONB; no content/keys in logs/evidence; cleanup after tests.
 
 **Verification:**
 - `./scripts/integration-tests.sh --slice foundation --test ingestion-gate`
 
-**Dependencies:** Tasks 04–09, 20–22
+**Dependencies:** Tasks 04–09, 19–21A
 
 **Files likely touched:** `backend/tests/integration/test_ingestion_gate.py`
 
-**Estimated scope:** L (single test module)
+**Estimated scope:** M
+
+---
+
+### Task 23B: Integration — Gate 5 lifecycle and Gate 6 isolation
+
+**Description:** Add integration tests for Gate 5 idempotency/reprocess/delete
+and Gate 6 cross-tenant/worker/audit/metrics isolation across ingestion.
+
+**Acceptance criteria:**
+- Idempotent duplicate upload does not duplicate work/chunks; reprocess
+  replacement success swaps version and failure preserves old indexed version;
+  delete removes object+chunks/entities+row and is retryable; audit events
+  recorded for these transitions safely.
+- Gate 6 isolation: tenant A cannot list/delete/see tenant B documents;
+  chunks/entities/vectors for A not visible to B even with shared document
+  names/hashes; worker refuses cross-tenant/mismatched attempts/deleting docs;
+  audit events scoped/append-only; no forbidden IDs/content in logs/metrics;
+  no cross-tenant leakage in error/404 responses.
+- No content/keys in logs/audit metadata/evidence; cleanup after tests.
+
+**Verification:**
+- `./scripts/integration-tests.sh --slice foundation --test ingestion-gate`
+
+**Dependencies:** Tasks 20, 21B, 22, 23A
+
+**Files likely touched:** `backend/tests/integration/test_ingestion_isolation.py`
+
+**Estimated scope:** M
 
 ---
 
@@ -907,11 +1042,11 @@ values/content.
 **Verification:**
 - `./scripts/integration-tests.sh --slice foundation --test ingest-metrics`
 
-**Dependencies:** Tasks 14–16, 19, 21–22
+**Dependencies:** Tasks 14A, 14B, 15, 16, 19, 21A, 21B, 22
 
 **Files likely touched:** `backend/tests/integration/test_ingest_metrics.py`
 
-**Estimated scope:** S/M
+**Estimated scope:** S
 
 ---
 
@@ -924,9 +1059,13 @@ audit) and add CI cache support for pinned models.
 **Acceptance criteria:**
 - `docs/runbooks/ingestion.md` documents exact commands for stack/bootstrap/
   migrations, bucket ensure, model cache seeding/download/failure behavior,
-  worker/task names and retry/sweeper settings, internal reprocess service/CLI
-  usage, deletion recovery, metrics/audit verification, and troubleshooting;
-  no secrets/content in examples.
+  worker/task names and retry/sweeper settings (including beat process launch
+  and manual sweep trigger, worker concurrency 2 start), internal reprocess
+  service path (no CLI/public endpoint this slice), deletion recovery,
+  metrics/audit verification, and troubleshooting; notes that
+  `document_status_transitions_total{status}` is a transitions counter
+  approximating DECISIONS §13.3 ingestion status counts (not a gauge); no
+  secrets/content in examples.
 - README links ingestion spec/plan/tasks/runbook and adds local ingestion
   commands consistent with actual scripts.
 - `.github/workflows/ci.yml` integration job caches `backend/.cache/models`
@@ -936,7 +1075,7 @@ audit) and add CI cache support for pinned models.
 - Docs/commands cross-checked against `--help`/scripts; YAML parse passes.
 
 **Verification:**
-- `uv --directory backend run python -c "import yaml, pathlib; yaml.safe_load(pathlib.Path('../.github/workflows/ci.yml').read_text())"`
+- `uv --directory backend run --with pyyaml python -c "import pathlib, yaml; yaml.safe_load(pathlib.Path('../.github/workflows/ci.yml').read_text())"`
 - inspect runbook/README links/commands; `./scripts/check.sh`
 
 **Dependencies:** Tasks 19–24 (document final behavior)
@@ -945,7 +1084,7 @@ audit) and add CI cache support for pinned models.
 `.github/workflows/ci.yml`, `specs/02-ingestion-slice.md` (command/link sync if
 needed)
 
-**Estimated scope:** S/M
+**Estimated scope:** M
 
 ---
 
