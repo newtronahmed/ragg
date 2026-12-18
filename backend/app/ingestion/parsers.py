@@ -99,6 +99,8 @@ def parse_pdf(data: bytes, *, min_extractable_text_chars: int = 20) -> ParsedDoc
     segments: list[ParsedSegment] = []
     observed_pages: list[int] = []
     try:
+        if bool(getattr(document, "needs_pass", False)):
+            raise CorruptDocumentError("PDF is encrypted or unreadable")
         for page_index in range(document.page_count):
             try:
                 page = document.load_page(page_index)

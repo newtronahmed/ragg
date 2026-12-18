@@ -13,26 +13,32 @@
   (`NoExtractableTextError`, `CorruptDocumentError`,
   `UnsupportedFileTypeError`); `parse_document` dispatch with case/parameter
   media-type normalization; safe fixed error messages.
-- `backend/tests/unit/test_parsers.py`: 19 unit tests using Task 04 fixtures
+- `backend/tests/unit/test_parsers.py`: 20 unit tests using Task 04 fixtures
   and synthetic generated PDFs/DOCX covering observed pages/markers, page
-  isolation, blank page skipping, image-only/corrupt PDF, corrupt/blank DOCX,
-  plain-text locators/BOM/newlines/invalid UTF-8, long prose, threshold
-  boundary at 19/20 chars, unsupported types, non-positive threshold, and error
-  content safety.
+  isolation, blank page skipping, image-only/corrupt/encrypted PDF,
+  corrupt/blank DOCX, plain-text locators/BOM/newlines/invalid UTF-8, long
+  prose, threshold boundary at 19/20 chars, unsupported types, non-positive
+  threshold, and error content safety.
 
 ## Verification
 
 ```text
 $ uv --directory backend run pytest tests/unit/test_parsers.py -q
-19 passed
+20 passed
 
 $ ./scripts/check.sh
 55 files already formatted
 All checks passed!
 Success: no issues found in 27 source files
-120 passed, 6 warnings in 1.32s
+121 passed, 6 warnings in 1.45s
 exit 0
 ```
+
+## PR #12 review note applied
+
+- Encrypted PDFs (`needs_pass`) fail as `CorruptDocumentError("PDF is encrypted
+  or unreadable")`, never as no-extractable-text; test asserts no password or
+  fixture content appears in the error.
 
 - Parser locators observed:
   - PDF segment: `page_number = n`, `locator = {"type":"page","page":n}`;

@@ -59,6 +59,18 @@ def make_multi_page_pdf(page_texts: list[str]) -> bytes:
     return data
 
 
+def make_encrypted_pdf() -> bytes:
+    document = pymupdf.open()
+    page = document.new_page(width=612, height=792)
+    page.insert_text((72, 72), "encrypted synthetic marker", fontsize=11, fontname="helv")
+    data = document.tobytes(
+        encryption=pymupdf.PDF_ENCRYPT_AES_256,
+        owner_pw="owner-password",
+        user_pw="user-password",
+    )
+    return data
+
+
 def make_docx(paragraphs: list[str]) -> bytes:
     document = docx.Document()
     for paragraph in paragraphs:
@@ -153,6 +165,15 @@ def test_pdf_corrupt_fixture_raises_corrupt_document_error() -> None:
         parse_pdf(b"")
     with pytest.raises(CorruptDocumentError):
         parse_pdf(b"not a pdf at all" * 10)
+
+
+def test_encrypted_pdf_raises_corrupt_document_error_not_no_text() -> None:
+    encrypted = make_encrypted_pdf()
+    with pytest.raises(CorruptDocumentError) as error:
+        parse_pdf(encrypted)
+    assert "encrypted" in str(error.value)
+    assert "user-password" not in str(error.value)
+    assert "encrypted synthetic marker" not in str(error.value)
 
 
 def test_plain_text_fixture_paragraphs_and_locators() -> None:

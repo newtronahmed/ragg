@@ -41,11 +41,19 @@
 
 ## Verification evidence
 
-- `uv --directory backend run pytest tests/unit/test_parsers.py -q` -> **19
-  passed**.
-- `./scripts/check.sh` -> ruff format/check clean, mypy 27 files OK, **120 unit
+- `uv --directory backend run pytest tests/unit/test_parsers.py -q` -> **20
+  passed** (19 initial + encrypted-PDF rejection test after PR #12 review).
+- `./scripts/check.sh` -> ruff format/check clean, mypy 27 files OK, **121 unit
   tests passed**.
 - Evidence summary: `evidence/ingestion-task-05.md`.
+
+## PR #12 review note (2026-12-18)
+
+- Encrypted/password-protected PDFs (`document.needs_pass`) now fail loudly as
+  `CorruptDocumentError("PDF is encrypted or unreadable")` instead of falling
+  through to no-extractable-text. Added `make_encrypted_pdf` helper and test
+  asserting typed error and no password/content leakage; parser suite now has
+  20 tests, full unit suite 121 tests.
 
 ## Follow-ups
 
