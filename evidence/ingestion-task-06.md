@@ -57,4 +57,5 @@ exit 0
   tokenizers prove measurement delegation.
 - Review record: `docs/reviews/ingestion-task-06.md` (GLM-5.3-Flash; important
   grouping issue and blocking whitespace locator bug both fixed and re-reviewed
-  clean).
+  clean; PR #13 readability note applied collapsing duplicate packing block,
+  check.sh 137 unit tests pass).

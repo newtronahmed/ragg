@@ -49,6 +49,14 @@
   tests passed**.
 - Evidence summary: `evidence/ingestion-task-06.md`.
 
+## PR #13 review notes (2026-12-18)
+
+- Collapsed the duplicate no-overlap packing block in `_pack_segment` into a
+  single fallback path after overlap blocking (`span_start = None`), preserving
+  behavior; re-ran `./scripts/check.sh`: ruff/mypy OK, **137 unit tests passed**.
+- Confirmed attempt-scoped deterministic chunk IDs are intentional for atomic
+  attempt replacement without PK collisions.
+
 ## Follow-ups
 
 - Task 07 must implement `TokenizerProtocol` (`count_tokens` /

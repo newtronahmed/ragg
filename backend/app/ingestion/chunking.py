@@ -293,17 +293,8 @@ def _pack_segment(
                     break
             if unit_index == start_index:
                 # Overlap prefix blocked the next unit; restart without overlap.
-                span_start = units[unit_index].char_start
-                current_end = units[unit_index].char_end
-                unit_index += 1
-                while unit_index < len(units):
-                    candidate_end = units[unit_index].char_end
-                    if tokenizer.count_tokens(text[span_start:candidate_end]) <= target_tokens:
-                        current_end = candidate_end
-                        unit_index += 1
-                    else:
-                        break
-        else:
+                span_start = None
+        if span_start is None:
             span_start = units[unit_index].char_start
             current_end = units[unit_index].char_end
             unit_index += 1
