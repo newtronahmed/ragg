@@ -47,12 +47,30 @@
 | Minor | blank content | Blank content shortcuts extractor returning `()` without model call | Accepted/documented deterministic shortcut; pipeline treats zero chunks as failure before extraction |
 | Minor | rejected candidates | Rejected candidates are silently skipped with no count signal | Accepted for Task 08 (invalid rows impossible); Task 09 pipeline can surface parser/extraction warning counts if needed |
 
+## PR #15 review notes (2026-12-22)
+
+- Fixed `normalize_money` sign handling: leading `-$100`, `-€450.50`, `-£1,000`,
+  `-US$50`, `-100 USD` normalize as negative; parentheses `($100)`/`(USD 100)`
+  and minus not attached to the amount return null instead of silently flipping.
+- Rejected scale suffixes (`$10M`, `$2.5K`, `$1.2B`, `$5 million`, `EUR 3.4bn`,
+  `GBP 2 billion`) by matching a scale-suffix pattern immediately after the
+  amount -> null.
+- Precompiled prefixed currency symbol patterns at module level with left
+  letter-boundary `(?<![A-Za-z])`; `for$100`/`totals$100` stay USD (not BRL/SGD),
+  tests added.
+- Simplified duplicate handling to deterministic first-wins dict keyed by
+  `(type, start_offset, end_offset, raw_text)`; score-based dedupe removed since
+  identical entities had no exposed score difference.
+- Re-ran `pytest tests/unit/test_entities.py -q` -> **85 passed**;
+  `./scripts/check.sh` -> ruff/mypy clean, **235 unit tests passed**.
+
 ## Verification evidence
 
-- `uv --directory backend run pytest tests/unit/test_entities.py -q` -> **68
+- `uv --directory backend run pytest tests/unit/test_entities.py -q` -> **85
   passed** (parametrized normalization/offset/failure matrix; initial 60 plus
-  prefixed/ambiguous money and pin-drift updates).
-- `./scripts/check.sh` -> ruff format/check clean, mypy 30 files OK, **218 unit
+  prefixed/ambiguous money, sign/scale/parentheses boundary cases, and pin-drift
+  updates).
+- `./scripts/check.sh` -> ruff format/check clean, mypy 30 files OK, **235 unit
   tests passed**.
 - Local non-committed cached offline real extractor smoke (`HF_HUB_OFFLINE=1`):
   5 entities; organizations Acme (0-16)/Beta (59-76) normalized None; date

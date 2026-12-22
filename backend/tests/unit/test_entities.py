@@ -179,9 +179,16 @@ def test_ambiguous_or_invalid_dates_stay_null(raw: str) -> None:
         ("Payment of 450 euros", {"amount": 450.0, "currency": "EUR"}),
         ("12,500 USD", {"amount": 12500.0, "currency": "USD"}),
         ("USD -25.50", {"amount": -25.5, "currency": "USD"}),
+        ("-$100", {"amount": -100.0, "currency": "USD"}),
+        ("-€450.50", {"amount": -450.5, "currency": "EUR"}),
+        ("-£1,000", {"amount": -1000.0, "currency": "GBP"}),
+        ("-US$50", {"amount": -50.0, "currency": "USD"}),
+        ("-100 USD", {"amount": -100.0, "currency": "USD"}),
         ("C$100", {"amount": 100.0, "currency": "CAD"}),
         ("A$250.25", {"amount": 250.25, "currency": "AUD"}),
         ("HK$50", {"amount": 50.0, "currency": "HKD"}),
+        ("for$100", {"amount": 100.0, "currency": "USD"}),
+        ("totals$100", {"amount": 100.0, "currency": "USD"}),
     ],
 )
 def test_explicit_currency_money_normalizes(raw: str, expected: dict[str, Any]) -> None:
@@ -205,6 +212,16 @@ def test_explicit_currency_money_normalizes(raw: str, expected: dict[str, Any]) 
         "12,50 USD",
         "1,000,00 USD",
         "$5 and $10",
+        "$10M",
+        "$2.5K",
+        "$1.2B",
+        "$5 million",
+        "EUR 3.4bn",
+        "GBP 2 billion",
+        "($100)",
+        "(USD 100)",
+        "Payment of -$100",
+        "USD 100 - fee",
     ],
 )
 def test_money_without_explicit_or_unambiguous_currency_stays_null(raw: str) -> None:

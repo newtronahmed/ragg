@@ -15,7 +15,7 @@
   file/allow-patterns/cache dir, injectable `extract_fn`/`model_factory`,
   fixed raw labels mapping, strict span validation/rejection, deterministic
   score-based dedupe and sort, safe sanitized errors with no logging/content.
-- `backend/tests/unit/test_entities.py`: 68 tests (parametrized) using injected
+- `backend/tests/unit/test_entities.py`: 85 tests (parametrized) using injected
   fakes only; no model download/load.
 
 ## Normalization rules pinned
@@ -37,15 +37,28 @@
 
 ```text
 $ uv --directory backend run pytest tests/unit/test_entities.py -q
-68 passed
+85 passed
 
 $ ./scripts/check.sh
 61 files already formatted
 All checks passed!
 Success: no issues found in 30 source files
-218 passed, 6 warnings in 1.82s
+235 passed, 6 warnings in 1.83s
 exit 0
 ```
+
+## PR #15 review notes applied
+
+- Leading-minus currency forms (`-$100`, `-€450.50`, `-£1,000`, `-US$50`,
+  `-100 USD`) normalize negative; parentheses/embedded minus return null.
+- Scale suffixes (`$10M`, `$2.5K`, `$1.2B`, `$5 million`, `EUR 3.4bn`,
+  `GBP 2 billion`) return null instead of dropping multiplier.
+- Prefixed currency patterns precompiled with left letter boundary; `for$100`
+  and `totals$100` stay USD, not BRL/SGD.
+- Duplicate handling simplified to deterministic first-wins dict; score parsing
+  removed (entities had no stored score).
+- Fixture/evidence rerun after review changes: entity suite 85 passed, full
+  unit suite 235 passed.
 
 ### Local cached offline real extractor smoke (not part of unit suite)
 

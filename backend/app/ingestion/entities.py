@@ -109,9 +109,24 @@ _CURRENCY_WORDS_PATTERN = re.compile(
     r"\b(" + "|".join(sorted(_CURRENCY_WORDS, key=len, reverse=True)) + r")\b",
     re.IGNORECASE,
 )
+_PREFIXED_CURRENCY_PATTERNS = tuple(
+    (
+        re.compile(r"(?<![A-Za-z])" + re.escape(prefix), re.IGNORECASE),
+        code,
+    )
+    for prefix, code in sorted(
+        _PREFIXED_CURRENCY_SYMBOLS.items(),
+        key=lambda item: len(item[0]),
+        reverse=True,
+    )
+)
 _AMOUNT_PATTERN = re.compile(r"(?<![\d.,])(-?\d[\d,]*(?:\.\d+)?)(?![\d.,])")
 _US_AMOUNT_SHAPE = re.compile(r"-?\d{1,3}(?:,\d{3})+(?:\.\d+)?")
 _PLAIN_AMOUNT_SHAPE = re.compile(r"-?\d+(?:\.\d+)?")
+_SCALE_SUFFIX_PATTERN = re.compile(
+    r"^\s*(?:k|m|b|mn|bn|thousand|million|billion|trillion)\b",
+    re.IGNORECASE,
+)
 
 
 class EntityExtractionError(Exception):
@@ -217,13 +232,20 @@ def normalize_money(raw_text: str) -> dict[str, Any] | None:
     text = raw_text.strip()
     if not text:
         return None
+    if "(" in text or ")" in text:
+        # Accounting parentheses are ambiguous here; never silently flip a sign.
+        return None
+
+    negative = False
+    if text.startswith("-"):
+        negative = True
+        text = text[1:].lstrip()
+        if not text or text.startswith("-"):
+            return None
 
     currencies: set[str] = set()
     symbol_scan_text = text
-    for prefix, code in sorted(
-        _PREFIXED_CURRENCY_SYMBOLS.items(), key=lambda item: len(item[0]), reverse=True
-    ):
-        pattern = re.compile(re.escape(prefix), re.IGNORECASE)
+    for pattern, code in _PREFIXED_CURRENCY_PATTERNS:
         if pattern.search(symbol_scan_text):
             currencies.add(code)
             symbol_scan_text = pattern.sub(" ", symbol_scan_text)
@@ -239,9 +261,22 @@ def normalize_money(raw_text: str) -> dict[str, Any] | None:
     amounts = list(_AMOUNT_PATTERN.finditer(text))
     if len(amounts) != 1:
         return None
-    amount_text = amounts[0].group(1)
+    amount_match = amounts[0]
+    amount_text = amount_match.group(1)
+    if amount_text.startswith("-"):
+        if negative:
+            return None
+        negative = True
+        amount_text = amount_text[1:]
     if not (_US_AMOUNT_SHAPE.fullmatch(amount_text) or _PLAIN_AMOUNT_SHAPE.fullmatch(amount_text)):
         # Comma-decimal/ambiguous shapes stay null instead of guessing a scale.
+        return None
+    if _SCALE_SUFFIX_PATTERN.match(text[amount_match.end(1) :]):
+        # Never drop compact/word scale suffixes like $10M or $5 million.
+        return None
+    remainder = text[: amount_match.start(1)] + text[amount_match.end(1) :]
+    if "-" in remainder:
+        # A minus sign not attached to the amount is not guessed.
         return None
     cleaned_amount = amount_text.replace(",", "")
     try:
@@ -253,6 +288,8 @@ def normalize_money(raw_text: str) -> dict[str, Any] | None:
     amount_float = float(amount)
     if not math.isfinite(amount_float):
         return None
+    if negative:
+        amount_float = -amount_float
     return {"amount": amount_float, "currency": currency}
 
 
@@ -281,7 +318,7 @@ def _parse_candidates(
             f"entity extractor output malformed ({type(exc).__name__})"
         ) from None
 
-    best_by_key: dict[tuple[str, int, int, str], tuple[float, ExtractedEntity]] = {}
+    seen: dict[tuple[str, int, int, str], ExtractedEntity] = {}
     for item in candidates:
         if not isinstance(item, Mapping):
             continue
@@ -306,13 +343,6 @@ def _parse_candidates(
             continue
         if content[start_offset:end_offset] != raw_text:
             continue
-        score_value = item.get("score", float("-inf"))
-        if isinstance(score_value, bool) or not isinstance(score_value, (int, float)):
-            score = float("-inf")
-        else:
-            score = float(score_value)
-            if not math.isfinite(score):
-                score = float("-inf")
         entity = ExtractedEntity(
             type=canonical_type,
             raw_text=raw_text,
@@ -321,11 +351,9 @@ def _parse_candidates(
             end_offset=end_offset,
         )
         key = (canonical_type, start_offset, end_offset, raw_text)
-        existing = best_by_key.get(key)
-        if existing is None or score > existing[0]:
-            best_by_key[key] = (score, entity)
+        seen.setdefault(key, entity)
 
-    entities = [entry[1] for entry in best_by_key.values()]
+    entities = list(seen.values())
     entities.sort(
         key=lambda entity: (
             entity.start_offset,
