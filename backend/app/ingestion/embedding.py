@@ -25,9 +25,9 @@ from app.ingestion.model_config import (
     BGE_MODEL_ID,
     BGE_MODEL_REVISION,
     BGE_ONNX_REPO,
+    EMBEDDING_DIMENSION,
 )
 
-EMBEDDING_DIMENSION = 384
 DEFAULT_BATCH_SIZE = 32
 MAX_BATCH_SIZE = 256
 # bge-small-en-v1.5 adds a CLS/SEP pair around content tokens.

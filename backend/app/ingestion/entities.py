@@ -19,8 +19,6 @@ from decimal import Decimal, InvalidOperation
 from numbers import Integral
 from typing import Any
 
-from fast_gliner import FastGLiNER
-
 from app.core.config import Settings
 from app.ingestion.model_config import (
     GLINER_ALLOW_PATTERNS,
@@ -399,7 +397,11 @@ class GlinerEntityExtractor:
                 return self._model
             if self._settings is None:
                 raise EntityConfigurationError("real model settings are required")
-            factory = self._model_factory or FastGLiNER.from_pretrained
+            factory = self._model_factory
+            if factory is None:
+                from fast_gliner import FastGLiNER
+
+                factory = FastGLiNER.from_pretrained
             try:
                 # fast-gliner's from_pretrained forwards kwargs to snapshot_download
                 # and exposes no ONNX thread option; extraction is serialized by

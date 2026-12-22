@@ -1,5 +1,7 @@
 """Pinned ingestion model identifiers, revisions, and fixed GLiNER schema."""
 
+EMBEDDING_DIMENSION = 384
+
 BGE_MODEL_ID = "BAAI/bge-small-en-v1.5"
 # FastEmbed resolves BAAI/bge-small-en-v1.5 to this ONNX snapshot repository;
 # BGE_MODEL_REVISION is a commit of this mirror repo, not of the BAAI repo.
