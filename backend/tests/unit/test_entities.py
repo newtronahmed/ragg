@@ -7,6 +7,7 @@ integration tasks (21A/23A).
 
 from __future__ import annotations
 
+import builtins
 import threading
 from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
@@ -487,6 +488,20 @@ def test_wrapper_load_failures_are_loud_typed_and_sanitized(
         extractor.extract_entities("Acme Corp signed a contract.")
     assert "RuntimeError" in str(error.value)
     assert secret not in str(error.value)
+
+    real_import = builtins.__import__
+
+    def fail_fast_gliner_import(name: str, *args: Any, **kwargs: Any) -> Any:
+        if name == "fast_gliner":
+            raise ImportError(secret)
+        return real_import(name, *args, **kwargs)
+
+    extractor = GlinerEntityExtractor(settings)
+    monkeypatch.setattr(builtins, "__import__", fail_fast_gliner_import)
+    with pytest.raises(EntityLoadError) as import_error:
+        extractor.extract_entities("Acme Corp signed a contract.")
+    assert "ImportError" in str(import_error.value)
+    assert secret not in str(import_error.value)
 
 
 def test_wrapper_configuration_requirements() -> None:

@@ -13,7 +13,15 @@ import pytest
 
 from app.ingestion import pipeline as pipeline_module
 from app.ingestion.chunking import ChunkingResult
-from app.ingestion.entities import ExtractedEntity, normalize_entity
+from app.ingestion.embedding import (
+    EmbeddingConfigurationError,
+    EmbeddingOutputError,
+)
+from app.ingestion.entities import (
+    EntityOutputError,
+    ExtractedEntity,
+    normalize_entity,
+)
 from app.ingestion.model_config import GLINER_LABEL_TO_TYPE
 from app.ingestion.parsers import (
     DOCX_MEDIA_TYPE,
@@ -556,6 +564,7 @@ def test_dependency_and_output_errors_are_typed_and_sanitized() -> None:
         [[float("nan")] + [1.0] * 383],
         [[float("inf")] + [1.0] * 383],
         [["x"] * 384],
+        [{index: 1.0 for index in range(384)}],
         [object()],
     ]
 
@@ -576,6 +585,45 @@ def test_dependency_and_output_errors_are_typed_and_sanitized() -> None:
                 attempt_id=ATTEMPT_ID,
                 document_name="doc.txt",
             )
+
+
+def test_permanent_dependency_errors_map_to_permanent_pipeline_errors() -> None:
+    data = b"Enough words for a pipeline text input here."
+
+    class PermanentEmbedder:
+        def __init__(self, error: Exception) -> None:
+            self.error = error
+
+        def embed_texts(self, texts: Sequence[str]) -> list[list[float]]:
+            raise self.error
+
+    for error in (
+        EmbeddingOutputError("embedding contract broken"),
+        EmbeddingConfigurationError("embedding config broken"),
+    ):
+        pipeline, _, _ = make_pipeline(embedder=PermanentEmbedder(error))
+        with pytest.raises(PipelinePermanentError):
+            pipeline.process(
+                data,
+                PLAIN_TEXT_MEDIA_TYPE,
+                document_id=DOCUMENT_ID,
+                attempt_id=ATTEMPT_ID,
+                document_name="doc.txt",
+            )
+
+    class PermanentExtractor:
+        def extract_entities(self, content: str) -> Sequence[ExtractedEntity]:
+            raise EntityOutputError("entity contract broken")
+
+    pipeline, _, _ = make_pipeline(extractor=PermanentExtractor())
+    with pytest.raises(PipelinePermanentError):
+        pipeline.process(
+            data,
+            PLAIN_TEXT_MEDIA_TYPE,
+            document_id=DOCUMENT_ID,
+            attempt_id=ATTEMPT_ID,
+            document_name="doc.txt",
+        )
 
 
 def test_invalid_entity_outputs_raise_sanitized_output_error() -> None:

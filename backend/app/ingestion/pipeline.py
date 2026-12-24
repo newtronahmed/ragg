@@ -15,7 +15,13 @@ from dataclasses import dataclass
 from typing import Any, Protocol
 
 from app.ingestion.chunking import TokenizerProtocol, chunk_document
-from app.ingestion.entities import CANONICAL_ENTITY_TYPES, ExtractedEntity
+from app.ingestion.entities import (
+    CANONICAL_ENTITY_TYPES,
+    EntityConfigurationError,
+    EntityInputError,
+    EntityOutputError,
+    ExtractedEntity,
+)
 from app.ingestion.model_config import EMBEDDING_DIMENSION, GLINER_LABEL_TO_TYPE
 from app.ingestion.parsers import parse_document
 
@@ -149,7 +155,7 @@ def _validate_embedding_output(
         raise PipelineOutputError("embedding output count mismatch")
     validated: list[tuple[float, ...]] = []
     for vector in vectors:
-        if vector is None or isinstance(vector, (str, bytes)):
+        if vector is None or isinstance(vector, (str, bytes, Mapping)):
             raise PipelineOutputError("embedding output malformed")
         try:
             values = tuple(float(value) for value in vector)
@@ -165,6 +171,30 @@ def _validate_embedding_output(
             raise PipelineOutputError("embedding vector is zero")
         validated.append(values)
     return validated
+
+
+def _is_permanent_dependency_error(exc: Exception) -> bool:
+    if isinstance(exc, (EntityConfigurationError, EntityInputError, EntityOutputError)):
+        return True
+    try:
+        from app.ingestion.embedding import (
+            EmbeddingConfigurationError,
+            EmbeddingInputError,
+            EmbeddingOutputError,
+        )
+    except Exception:
+        return False
+    return isinstance(
+        exc,
+        (EmbeddingConfigurationError, EmbeddingInputError, EmbeddingOutputError),
+    )
+
+
+def _dependency_error(stage: str, exc: Exception) -> PipelineError:
+    message = f"{stage} failed ({type(exc).__name__})"
+    if _is_permanent_dependency_error(exc):
+        return PipelinePermanentError(message)
+    return PipelineDependencyError(message)
 
 
 def _validate_and_sort_entities(
@@ -318,7 +348,7 @@ class IngestionPipeline:
         try:
             raw_embeddings = self._embedder.embed_texts(embedding_texts)
         except Exception as exc:
-            raise PipelineDependencyError(f"embedding failed ({type(exc).__name__})") from None
+            raise _dependency_error("embedding", exc) from None
         vectors = _validate_embedding_output(raw_embeddings, len(chunking.chunks))
 
         chunks: list[PipelineChunk] = []
@@ -330,9 +360,7 @@ class IngestionPipeline:
             try:
                 raw_entities = self._extractor.extract_entities(source_chunk.content)
             except Exception as exc:
-                raise PipelineDependencyError(
-                    f"entity extraction failed ({type(exc).__name__})"
-                ) from None
+                raise _dependency_error("entity extraction", exc) from None
             entities = _validate_and_sort_entities(source_chunk.content, raw_entities)
             entities_jsonb: dict[str, Any] = {
                 entity_type: [] for entity_type in _ENTITY_JSONB_TYPES

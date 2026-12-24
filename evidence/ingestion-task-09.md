@@ -23,25 +23,37 @@
 - `backend/app/ingestion/entities.py`: deferred `fast_gliner` import inside
   `_ensure_model` so pipeline/unit fake imports do not eagerly import ONNX
   package (Task 08 file touched at integration point).
-- `backend/tests/unit/test_pipeline.py`: 13 tests with deterministic fake
+- `backend/tests/unit/test_pipeline.py`: 14 tests with deterministic fake
   tokenizer/embedder/extractor covering fixtures, locators, truncation warnings,
   entity flattening/sorting/dedupe, failure classes, threshold injection,
-  dependency/output error sanitization, config/input validation, AST import
-  purity, deterministic reruns.
+  dependency/output error sanitization (incl mapping-vector rejection and
+  permanent wrapper error mapping), config/input validation, AST import purity,
+  deterministic reruns.
 
 ## Verification
 
 ```text
 $ uv --directory backend run pytest tests/unit/test_pipeline.py -q
-13 passed
+14 passed
 
 $ ./scripts/check.sh
 63 files already formatted
 All checks passed!
 Success: no issues found in 31 source files
-248 passed, 6 warnings in 1.88s
+249 passed, 6 warnings in 6.76s
 exit 0
 ```
+
+## PR #16 review notes applied
+
+- Embedding output validation rejects per-vector Mapping objects (numeric-key
+  dict) in addition to str/bytes/None; test added.
+- Deferred `fast_gliner` import inside model-load try boundary: ImportError
+  wraps as sanitized `EntityLoadError`; test asserts no secret/path leakage.
+- Known permanent wrapper configuration/input/output errors map to
+  `PipelinePermanentError`; load/generic failures remain
+  `PipelineDependencyError` transient. Pipeline tests now 14, full unit suite
+  249.
 
 ### Local cached offline smoke (not part of unit suite)
 

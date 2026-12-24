@@ -49,14 +49,31 @@
 | Mutable dicts/aliasing inside frozen results (`normalized` shared between JSONB and row) | Built separate normalized dict copies for `entities_jsonb` and `PipelineEntityRow`; module docstring notes frozen/ordered dataclasses with defensively copied mapping fields |
 | Non-Mapping `normalized` validation branch untested | Added `normalized="not-a-mapping"` invalid-entity case to pipeline output-error tests |
 | Deterministic rerun only tested on plain fixture | Added multi-page PDF pipeline rerun equality assertion; PDF/DOCX determinism now covered at pipeline and chunker levels |
-| Parser errors vs pipeline permanent errors not unified for worker classification | Recorded Task 14A mapping follow-up: treat `ParsingError` + `PipelinePermanentError` as permanent, `PipelineDependencyError` as transient/retryable |
+| Parser errors vs pipeline permanent errors not unified for worker classification | `_dependency_error` now maps known wrapper configuration/input/output errors (`Embedding{Configuration,Input,Output}Error`, `Entity{Configuration,Input,Output}Error`) to `PipelinePermanentError`; Task 14A still maps `ParsingError` + `PipelinePermanentError` permanent and remaining `PipelineDependencyError` transient |
 | Defaults duplicated across pipeline/run_pipeline/chunking/Settings | Noted low-risk; Settings validation and pipeline config validation guard drift |
+
+## PR #16 review notes (2026-12-24)
+
+- `_validate_embedding_output` now rejects individual vector `Mapping`s
+  (e.g. numeric-key dict) alongside outer Mapping/str/bytes rejection; added
+  dict-vector case to output validation tests.
+- Deferred `fast_gliner` import moved inside `_ensure_model`'s try block so
+  ImportError/ModuleNotFoundError wraps into sanitized `EntityLoadError`; added
+  monkeypatched failing-import test asserting type name only/no secret.
+- Known permanent dependency errors from wrappers
+  (`Embedding{Configuration,Input,Output}Error`,
+  `Entity{Configuration,Input,Output}Error`) now map to
+  `PipelinePermanentError` via `_dependency_error`; generic/load errors remain
+  `PipelineDependencyError` (retryable). Added permanent error mapping test.
+- Re-ran `pytest tests/unit/test_pipeline.py tests/unit/test_entities.py -q` ->
+  **99 passed**; `./scripts/check.sh` -> ruff/mypy clean, **249 unit tests
+  passed**.
 
 ## Verification evidence
 
-- `uv --directory backend run pytest tests/unit/test_pipeline.py -q` -> **13
+- `uv --directory backend run pytest tests/unit/test_pipeline.py -q` -> **14
   passed**.
-- `./scripts/check.sh` -> ruff format/check clean, mypy 31 files OK, **248 unit
+- `./scripts/check.sh` -> ruff format/check clean, mypy 31 files OK, **249 unit
   tests passed**.
 - Local non-committed cached offline smoke (`HF_HUB_OFFLINE=1`, real
   `BgeEmbeddingWrapper` + `GlinerEntityExtractor` wrappers): DOCX fixture -> 1
