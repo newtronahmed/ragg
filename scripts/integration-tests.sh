@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Isolated integration harness: pinned containers, bootstrap, migrate, pytest.
-# Usage: ./scripts/integration-tests.sh --slice foundation [--test {roles|provisioning|isolation|pool|audit-api|api|explain|smoke}]
+# Usage: ./scripts/integration-tests.sh --slice foundation [--test {roles|provisioning|isolation|pool|audit-api|api|explain|smoke|ingest-db}]
 set -euo pipefail
 
 usage() {
@@ -193,6 +193,9 @@ case "$TEST_FILTER" in
     ;;
   smoke)
     TARGETS=(tests/integration/test_harness_smoke.py)
+    ;;
+  ingest-db)
+    TARGETS=(tests/integration/test_worker_resolution.py)
     ;;
   *)
     TARGETS=(tests/integration -k "$TEST_FILTER")

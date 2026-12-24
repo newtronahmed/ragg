@@ -463,7 +463,8 @@ reprocess attempt creation.
   `indexed` during replacement failure; redundant/redelivered successful
   attempt replacement is idempotent (one chunk set).
 - Delete mark removes chunks/entities for the document in one transaction and
-  sets `deleting`; purge finalization deletes document row (cascade) and writes
+  sets `deleting` **and bumps `updated_at` to `CURRENT_TIMESTAMP`** (required by
+  the Task 10 stale-deleting sweeper threshold). purge finalization deletes document row (cascade) and writes
   `document.deleted`; delete-error recording sets safe bounded `delete_error`
   while keeping `deleting`; document row absent treated as already purged.
 - Internal `create_reprocess_attempt` service function creates a new pending
@@ -676,7 +677,8 @@ deletion request.
 - `GET /documents` returns only principal tenant rows via RLS with id/name/
   status/error/delete_error/timestamps/active_attempt_id; no content/keys.
 - `DELETE /documents/{id}`: unknown/other tenant 404; already deleting 202
-  idempotent; otherwise transaction sets `deleting`, deletes chunks/entities
+  idempotent; otherwise transaction sets `deleting` (and updates `updated_at`
+  to `CURRENT_TIMESTAMP` for the stale-deleting sweeper), deletes chunks/entities
   for document, writes `document.delete_requested`, commits, enqueues purge
   `{document_id}`, returns 202 `{document_id, status:"deleting"}`.
 - Upload/delete handlers increment bounded metrics through the registry:
