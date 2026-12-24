@@ -48,10 +48,25 @@
 | Attempts visibility assertion only excluded tenant B pending attempt | Tightened to exact equality with all three tenant A attempts plus explicit exclusion of both tenant B attempts; `ingest-db` reran 3 passed |
 | Harness smoke hardcoded head migration revision | Updated expected `0003_ingestion_functions`; smoke reran 1 passed (pattern continues each future migration) |
 
+## PR #17 review notes (2026-12-24)
+
+- Scoped both owner RLS policies `TO rag_provision_owner` while keeping the
+  `current_user = 'rag_provision_owner'` `USING` predicate; integration metadata
+  assertion now verifies roles list contains only `rag_provision_owner`.
+- Marked all three read-only helpers `STABLE` (`provolatile='s'`) with metadata
+  assertion (`provolatile::text`), rejecting accidental writes by contract.
+- Partial index `idx_documents_deleting_updated_at` for cross-tenant sweeper
+  deferred as optional performance tuning follow-up (not needed for correctness
+  at current scope).
+- Re-ran `./scripts/integration-tests.sh --slice foundation --test ingest-db`
+  -> **3 passed** (20.25s); `./scripts/check.sh` -> ruff/mypy clean, 249 unit
+  tests passed.
+
 ## Verification evidence
 
 - `./scripts/integration-tests.sh --slice foundation --test ingest-db` ->
-  **3 passed** (initial and after attempts assertion tightening; final 23.62s).
+  **3 passed** (initial and after attempts assertion tightening; final 20.25s
+  after PR #17 policy/STABLE refinements).
 - `./scripts/integration-tests.sh --slice foundation --test smoke` -> **1
   passed** after updating expected alembic revision.
 - Full foundation integration run: 18 passed, only failure was the stale smoke

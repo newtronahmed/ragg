@@ -87,6 +87,7 @@ async def test_worker_helpers_metadata_ownership_grants_and_owner_policies(
                pg_get_function_identity_arguments(p.oid) AS args,
                pg_get_function_result(p.oid) AS result,
                p.prosecdef,
+               p.provolatile::text AS provolatile,
                p.proconfig,
                p.proretset,
                r.rolname AS owner
@@ -104,6 +105,7 @@ async def test_worker_helpers_metadata_ownership_grants_and_owner_policies(
         row = by_name[name]
         assert row["owner"] == "rag_provision_owner"
         assert row["prosecdef"] is True
+        assert row["provolatile"] == "s"
         assert row["proconfig"] is not None
         search_path_setting = next(
             (item for item in row["proconfig"] if item.startswith("search_path=")),
@@ -231,6 +233,11 @@ async def test_worker_helpers_metadata_ownership_grants_and_owner_policies(
     for row in policies:
         assert row["cmd"] == "SELECT"
         assert row["permissive"] == "PERMISSIVE"
+        roles_value = row["roles"]
+        if isinstance(roles_value, str):
+            assert roles_value.strip("{}") == "rag_provision_owner"
+        else:
+            assert list(roles_value) == ["rag_provision_owner"]
         assert "rag_provision_owner" in (row["qual"] or "")
     assert policy_by_name["document_worker_owner_read"]["tablename"] == "documents"
     assert policy_by_name["document_attempt_worker_owner_read"]["tablename"] == "document_attempts"

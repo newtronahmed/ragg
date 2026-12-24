@@ -10,8 +10,9 @@
   - `GRANT SELECT` on `public.documents`, `public.document_attempts` to
     `rag_provision_owner` plus SELECT-only owner policies
     `document_worker_owner_read` / `document_attempt_worker_owner_read`
-    (`current_user = 'rag_provision_owner'`).
-  - SECURITY DEFINER functions owned by `rag_provision_owner`, fixed
+    scoped `TO rag_provision_owner` with
+    `USING (current_user = 'rag_provision_owner')`.
+  - SECURITY DEFINER functions owned by `rag_provision_owner`, `STABLE`, fixed
     `search_path=pg_catalog, public`:
     `resolve_document_tenant_for_processing(document_id, attempt_id) -> uuid`,
     `resolve_document_tenant_for_purge(document_id) -> uuid`,
@@ -40,7 +41,7 @@ $ ./scripts/integration-tests.sh --slice foundation --test ingest-db
 integration-tests: alembic upgrade head
 integration-tests: running pytest tests/integration/test_worker_resolution.py
 ...                                                                      [100%]
-3 passed in 23.62s
+3 passed in 20.25s
 exit 0
 
 $ ./scripts/integration-tests.sh --slice foundation --test smoke
@@ -87,6 +88,14 @@ after-reupgrade funcs|policies|app_grants: 3|2|3
     execute ACL count 0; `rag_provisioner` call raises
     InsufficientPrivilegeError; owner SELECT privileges only (no
     INSERT/UPDATE/DELETE); owner role NOLOGIN/non-superuser/no BYPASSRLS.
+## PR #17 review notes applied
+
+- Owner RLS policies scoped `TO rag_provision_owner`; integration test asserts
+  role array only `rag_provision_owner` and metadata asserts all helpers
+  `provolatile='s'` (STABLE).
+- Partial sweeper index deferred as optional performance tuning follow-up.
+- Reran ingest-db after refinements: 3 passed in 20.25s.
+
 - Review record: `docs/reviews/ingestion-task-10.md` (GLM-5.3-Flash: no
   blocking/important findings; updated_at contract pinned, attempts isolation
   assertion tightened; residual rag_migrator owner-membership and deprovisioned

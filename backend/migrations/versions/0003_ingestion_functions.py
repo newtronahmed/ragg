@@ -17,11 +17,13 @@ depends_on = None
 PREREQS = [
     "GRANT SELECT ON public.documents, public.document_attempts TO rag_provision_owner",
     (
-        "CREATE POLICY document_worker_owner_read ON public.documents FOR SELECT "
+        "CREATE POLICY document_worker_owner_read ON public.documents "
+        "FOR SELECT TO rag_provision_owner "
         "USING (current_user = 'rag_provision_owner')"
     ),
     (
-        "CREATE POLICY document_attempt_worker_owner_read ON public.document_attempts FOR SELECT "
+        "CREATE POLICY document_attempt_worker_owner_read ON public.document_attempts "
+        "FOR SELECT TO rag_provision_owner "
         "USING (current_user = 'rag_provision_owner')"
     ),
 ]
@@ -33,6 +35,7 @@ CREATE FUNCTION public.resolve_document_tenant_for_processing(
 )
 RETURNS UUID
 LANGUAGE sql
+STABLE
 SECURITY DEFINER
 SET search_path = pg_catalog, public
 AS $$
@@ -52,6 +55,7 @@ PURGE_FUNCTION = """
 CREATE FUNCTION public.resolve_document_tenant_for_purge(p_document_id UUID)
 RETURNS UUID
 LANGUAGE sql
+STABLE
 SECURITY DEFINER
 SET search_path = pg_catalog, public
 AS $$
@@ -70,6 +74,7 @@ CREATE FUNCTION public.list_stale_deleting_documents(
 )
 RETURNS SETOF UUID
 LANGUAGE plpgsql
+STABLE
 SECURITY DEFINER
 SET search_path = pg_catalog, public
 AS $$
